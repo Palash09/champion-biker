@@ -24,7 +24,6 @@ export function makeMinimap(canvas, track) {
   return {
     draw(racers, me) {
       g.clearRect(0, 0, SIZE, SIZE);
-      g.fillStyle = 'rgba(8,10,14,0.45)'; g.beginPath(); g.roundRect(0, 0, SIZE, SIZE, 10); g.fill();
       g.lineJoin = g.lineCap = 'round';
       g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 8; g.stroke(route);
       g.strokeStyle = '#c9b49a'; g.lineWidth = 5; g.stroke(route);

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { buildStadium, drawScreen, promoBoardTexture } from './stadium.js';
+import { buildStadium, crowdTexture, drawScreen, promoBoardTexture } from './stadium.js';
 import { WIDTH } from './track.js';
 import { GROUPS } from './bike.js';
 
@@ -55,9 +55,16 @@ export function instance(scene, mesh, list, matrixOf, color, shadows = true) {
 }
 export const yawMatrix = (x, y, z, yaw, m, s = 1) => m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(s, s, s));
 
-export function setupNightLighting(scene, renderer) {
+export function setupNightLighting(scene, renderer, style = 'dome') {
   scene.background = new THREE.Color(0x05070d);
   scene.fog = new THREE.Fog(0x0a0d14, 160, 480);
+  if (style === 'ballpark') {   // open roof at dusk: deep blue overhead, the last orange light on the horizon
+    const c = document.createElement('canvas'); c.width = 4; c.height = 512; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 512);
+    [[0, '#070b1c'], [0.3, '#16224a'], [0.44, '#4a3f6a'], [0.49, '#c8693e'], [0.52, '#3a2418'], [1, '#120c08']].forEach(([o, col]) => gr.addColorStop(o, col));
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 512);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping;
+    scene.background = t; scene.fog = new THREE.Fog(0x2a2436, 200, 600);
+  }
   scene.environmentIntensity = 0.25;
   scene.add(new THREE.HemisphereLight(0xb8c8ff, 0x2a2018, 0.35));
   // the roof rigs light the floor evenly; one shadow-casting key light stands in for them
@@ -73,7 +80,9 @@ export function setupNightLighting(scene, renderer) {
 }
 
 export async function buildVenue(scene, world, RAPIER, track, blocks) {
-  const st = buildStadium(scene);
+  const style = track.def.stadium || 'dome';
+  const st = buildStadium(scene, { style });
+  if (style === 'speedway') speedway(scene);
 
   // floor-edge barrier wall with sponsor banners
   const wallMesh = await loadMesh('assets/props/barrierwall.glb');
@@ -162,4 +171,42 @@ export function startGate(scene, track, slots = 6, i = 17) {
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(g);
   return { group: g, panels, setUp(up) { panels.forEach(p => p.rotation.x = up ? 0 : Math.PI / 2 - 0.05); } };
+}
+
+// Daytona-style setting: the Supercross floor sits on the grass infield of a banked speedway oval, with the
+// main grandstand along the far straight. Scenery only (no colliders): the stadium wall keeps riders on the floor.
+function speedway(scene) {
+  // mowed infield: alternating stripes
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#4d7a32' : '#56873a'; g.fillRect(i * 32, 0, 32, 256); }
+  const gt = new THREE.CanvasTexture(c); gt.colorSpace = THREE.SRGBColorSpace; gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(28, 18);
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(1400, 900), new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }));
+  grass.rotation.x = -Math.PI / 2; grass.position.y = -0.03; grass.receiveShadow = true; scene.add(grass);
+
+  // banked oval: inner edge on the ground, outer edge raised, steepest in the turns at the ends
+  const a = 330, b = 175, W = 26, N = 240, ring = (w0, w1, y0, y1, mat) => {
+    const pos = [], idx = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N * Math.PI * 2, bank = 0.35 + 0.65 * Math.cos(t) ** 2, ex = Math.cos(t), ez = Math.sin(t);
+      pos.push((a + w0) * ex, y0(bank), (b + w0) * ez, (a + w1) * ex, y1(bank), (b + w1) * ez);
+      if (i < N) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; scene.add(m); return m;
+  };
+  ring(0, W, () => 0.02, k => 9 * k, new THREE.MeshStandardMaterial({ color: 0x3a3c40, roughness: 0.85, side: THREE.DoubleSide }));          // asphalt
+  ring(-2, 0, () => 0.03, () => 0.03, new THREE.MeshStandardMaterial({ color: 0x8a6f4a, roughness: 1, side: THREE.DoubleSide }));             // apron
+  ring(W, W, k => 9 * k, k => 9 * k + 1.3, new THREE.MeshStandardMaterial({ color: 0xe8e6e0, roughness: 0.6, side: THREE.DoubleSide }));     // outer wall
+  ring(W, W, k => 9 * k + 1.3, k => 9 * k + 6, new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.5, metalness: 0.6, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));   // catch fence
+
+  // main grandstand along the far (+z) straight, facing the infield: a raked crowd face, a back wall and a roof lip
+  const tex = crowdTexture(); tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(10, 1);
+  const L = 420, z0 = b + W + 6, rise = 34, depth = 46;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(L, Math.hypot(rise, depth)), new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 1, side: THREE.DoubleSide }));   // sun is behind it: lift the crowd so it reads
+  face.position.set(0, 4 + rise / 2, z0 + depth / 2); face.rotation.x = -Math.atan2(rise, depth); face.rotation.y = Math.PI;
+  scene.add(face);
+  const concrete = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.9 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(L, 4, 3), concrete); base.position.set(0, 2, z0 - 1); scene.add(base);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(L, rise + 10, 2), concrete); back.position.set(0, (rise + 10) / 2, z0 + depth + 1); scene.add(back);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(L, 1, 24), new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.8 })); roof.position.set(0, rise + 12, z0 + depth - 10); scene.add(roof);
 }

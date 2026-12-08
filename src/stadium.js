@@ -42,7 +42,7 @@ function canvasTex(w, h, draw) {
 }
 
 // distant crowd painted onto the upper tier (cheap and reads as people from the floor)
-function crowdTexture() {
+export function crowdTexture() {
   return canvasTex(1024, 256, (g, w, h) => {
     g.fillStyle = '#20232a'; g.fillRect(0, 0, w, h);
     const shirts = ['#d8d8d8', '#1d1d1d', '#b3261e', '#1f4fa0', '#e0b020', '#2e7d32', '#ff7a00', '#6b6b6b', '#8e24aa', '#f5f5f5'];
@@ -88,14 +88,24 @@ export function promoBoardTexture(h = 256) {
   return { tex, aspect: w / h };
 }
 
-export function buildStadium(scene, { A = 92, B = 44, R = 30 } = {}) {
+// Styles: dome = indoor arena under a roof ring of light rigs; ballpark = open-air bowl at dusk with floodlight towers;
+// speedway = one long grandstand on the infield of a speedway (daylight), the other sides open to the grass.
+const STYLE = {
+  dome: { seat: 0x1d2f5c, seat2: 0x7a1b1b, concrete: 0x5d5f63, roof: true },
+  ballpark: { seat: 0x0f4d43, seat2: 0x0f4d43, concrete: 0x8a8378, towers: true },
+  speedway: { seat: 0x9aa3ad, seat2: 0x2d4f8a, concrete: 0xa8a49c, side: true },
+};
+export function buildStadium(scene, { A = 92, B = 44, R = 30, style = 'dome' } = {}) {
+  const ST = STYLE[style] || STYLE.dome;
   const per = perimeter(A, B, R);
   const prof = standsProfile();
   const STEP = 2;
   const n = Math.ceil(per.total / STEP);
   const cols = prof.P.length;
   const pos = [], col = [], uv = [], idx = [];
-  const concrete = new THREE.Color(0x5d5f63), seat = new THREE.Color(0x1d2f5c), seat2 = new THREE.Color(0x7a1b1b), dark = new THREE.Color(0x2a2c30);
+  const concrete = new THREE.Color(ST.concrete), seat = new THREE.Color(ST.seat), seat2 = new THREE.Color(ST.seat2), dark = new THREE.Color(0x2a2c30);
+  // speedway: stands only along the -z side (the start straight faces them)
+  const keep = t => !ST.side || per.at(t).nz < -0.3;
   const tunnelAt = per.total * 0.75 + (per.total / 8) * 0;          // centre of the -x end
   for (let i = 0; i <= n; i++) {
     const p = per.at(i * STEP);
@@ -108,7 +118,7 @@ export function buildStadium(scene, { A = 92, B = 44, R = 30 } = {}) {
   }
   for (let i = 0; i < n; i++) {
     const a = i * cols, b = (i + 1) * cols;
-    for (let j = 0; j < cols - 1; j++) idx.push(a + j, a + j + 1, b + j, a + j + 1, b + j + 1, b + j);
+    if (keep((i + 0.5) * STEP)) for (let j = 0; j < cols - 1; j++) idx.push(a + j, a + j + 1, b + j, a + j + 1, b + j + 1, b + j);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -126,7 +136,7 @@ export function buildStadium(scene, { A = 92, B = 44, R = 30 } = {}) {
       const p = per.at(i * STEP);
       sp.push(p.x + p.nx * d0, y0 + lift, p.z + p.nz * d0, p.x + p.nx * d1, y1 + lift, p.z + p.nz * d1);
       su.push(-i * STEP / tile, 0, -i * STEP / tile, 1);   // negative: the perimeter runs right-to-left seen from the floor
-      if (i < n) { const a = i * 2; si.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      if (i < n && keep((i + 0.5) * STEP)) { const a = i * 2; si.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
@@ -149,7 +159,7 @@ export function buildStadium(scene, { A = 92, B = 44, R = 30 } = {}) {
   // roof ring with light rigs on its inner edge
   const roofY = prof.top + 10;
   const roofIn = -8, roofOut = prof.depth + 2;
-  strip(roofIn, roofY, roofOut, roofY + 4, new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 1, side: THREE.DoubleSide }), 0);
+  if (ST.roof) strip(roofIn, roofY, roofOut, roofY + 4, new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 1, side: THREE.DoubleSide }), 0);
   const lampGeo = new THREE.BoxGeometry(1.4, 0.5, 0.9), lampMat = new THREE.MeshBasicMaterial({ color: 0xfff6e0, toneMapped: false });
   const lampCount = Math.floor(per.total / 6);
   const lamps = new THREE.InstancedMesh(lampGeo, lampMat, lampCount);
@@ -160,14 +170,29 @@ export function buildStadium(scene, { A = 92, B = 44, R = 30 } = {}) {
     m4.compose(new THREE.Vector3(p.x + p.nx * (roofIn + 0.8), roofY - 0.6, p.z + p.nz * (roofIn + 0.8)), q, new THREE.Vector3(1, 1, 1));
     lamps.setMatrixAt(k, m4);
   }
-  scene.add(lamps);
+  if (ST.roof) scene.add(lamps);
+  if (ST.towers) {   // six floodlight towers standing behind the bowl, lamp banks aimed at the floor
+    const pole = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.7, metalness: 0.4 });
+    for (let k = 0; k < 6; k++) {
+      const p = per.at(per.total * (k + 0.5) / 6), d = prof.depth + 6, x = p.x + p.nx * d, z = p.z + p.nz * d, hgt = prof.top + 22;
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.1, hgt, 10), pole); m.position.set(x, hgt / 2, z); scene.add(m);
+      const head = new THREE.Group(); head.position.set(x, hgt, z); head.lookAt(0, 0, 0);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(12, 7, 0.6), pole); head.add(frame);
+      const bank = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 1.2, 0.3), lampMat, 18);
+      for (let r = 0; r < 3; r++) for (let q2 = 0; q2 < 6; q2++) { m4.makeTranslation(-4.6 + q2 * 1.85, -2 + r * 2, 0.45); bank.setMatrixAt(r * 6 + q2, m4); }
+      head.add(bank); scene.add(head);
+    }
+  }
 
   // video screens hanging above each end
   const screens = [];
   for (const sx of [-1, 1]) {
     const tex = canvasTex(1024, 512, () => {});
     const s = new THREE.Mesh(new THREE.PlaneGeometry(24, 12), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
-    s.position.set(sx * (A - 4), roofY - 9, 0); s.rotation.y = -sx * Math.PI / 2;
+    s.position.set(sx * (A - 4), ST.roof ? roofY - 9 : 16, 0); s.rotation.y = -sx * Math.PI / 2;
+    if (!ST.roof) for (const lz of [-9, 9]) {   // no roof to hang from: the screen stands on two legs
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.8, 10, 0.8), new THREE.MeshStandardMaterial({ color: 0x2a2c30 })); leg.position.set(sx * (A - 3.5), 5, lz); scene.add(leg);
+    }
     const frame = new THREE.Mesh(new THREE.BoxGeometry(25, 13, 1), new THREE.MeshStandardMaterial({ color: 0x111111 }));
     frame.position.copy(s.position).add(new THREE.Vector3(sx * 0.55, 0, 0)); frame.rotation.y = s.rotation.y;
     scene.add(frame, s); screens.push(tex);
@@ -175,15 +200,14 @@ export function buildStadium(scene, { A = 92, B = 44, R = 30 } = {}) {
 
   // tunnel mouth in the podium wall at the -x end
   const tp = per.at(tunnelAt);
-  const tunnel = new THREE.Mesh(new THREE.PlaneGeometry(10, 3), new THREE.MeshBasicMaterial({ color: 0x050505 }));
-  tunnel.position.set(tp.x - 0.05 * tp.nx, 1.5, tp.z - 0.05 * tp.nz); tunnel.rotation.y = Math.atan2(tp.nx, tp.nz) + Math.PI;
-  scene.add(tunnel);
+  const tunnel = keep(tunnelAt) && new THREE.Mesh(new THREE.PlaneGeometry(10, 3), new THREE.MeshBasicMaterial({ color: 0x050505 }));
+  if (tunnel) { tunnel.position.set(tp.x - 0.05 * tp.nx, 1.5, tp.z - 0.05 * tp.nz); tunnel.rotation.y = Math.atan2(tp.nx, tp.nz) + Math.PI; scene.add(tunnel); }
 
   // seat slots on the lower tier for the instanced 3D crowd
   const seats = [];
   for (let i = 0; i < per.total; i += 0.62) {
     const p = per.at(i);
-    if (Math.abs(i - tunnelAt) < 7) continue;
+    if (Math.abs(i - tunnelAt) < 7 || !keep(i)) continue;
     prof.tier1.forEach(([d, y]) => seats.push({ x: p.x + p.nx * d, y, z: p.z + p.nz * d, face: Math.atan2(-p.nx, -p.nz) }));
   }
 

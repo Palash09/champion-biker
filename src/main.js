@@ -18,6 +18,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { buildVenue, setupNightLighting } from './venue.js';
 import { buildOutdoor, setupDayLighting } from './outdoor.js';
 import { makeMinimap } from './minimap.js';
+import { makeSpeedo } from './speedo.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -40,10 +41,11 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 900);
-const sun = DEF.outdoor ? setupDayLighting(scene, renderer) : setupNightLighting(scene, renderer);   // sun, or the key light from the roof rigs
+const DAY = DEF.outdoor || DEF.stadium === 'speedway';
+const sun = DAY ? setupDayLighting(scene, renderer) : setupNightLighting(scene, renderer, DEF.stadium);   // sun, or the key light from the roof rigs
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), DEF.outdoor ? 0.15 : 0.55, 0.5, 0.9));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), DAY ? 0.15 : 0.55, 0.5, 0.9));
 composer.addPass(new OutputPass());
 
 // ---------- track ----------
@@ -446,7 +448,7 @@ function tick(inp) {
 const HOLESHOT_I = (() => { const S = track.samples; for (let i = GATE_I + 20; i < S.length; i++) if (Math.abs(S[i].berm) > 0.3) return i; return 60; })();
 
 // ---------- HUD, results, podium ----------
-const hud = document.getElementById('hud'), spd = document.getElementById('speed'), evt = document.getElementById('event');
+const hud = document.getElementById('hud'), speedo = makeSpeedo(document.getElementById('speed')), evt = document.getElementById('event');
 const board = document.getElementById('board'), results = document.getElementById('results');
 const fmt = t => t ? (t / 1000).toFixed(2) + 's' : '--';
 const label = r => r === me ? 'YOU' : `#${r.num} ${r.name}`;
@@ -556,7 +558,7 @@ function updateHud(now, dt) {
   hud.innerHTML = race.phase === 'gate' ? `<div id="pos">GATE</div>${CHAMP ? `Round ${CHAMP.round + 1} of ${ROUNDS.length} · ` : ''}${spec.name} · ${LAPS} lap${LAPS > 1 ? "s" : ""} · ${racers.length} riders${CHAMP ? '' : '<br><small>B: change bike</small>'}`
     : `<div id="pos">P${p}<span style="font-size:20px">/${racers.length}</span></div>Lap ${me.finished ? LAPS : lapNo}/${LAPS}<br>Time ${fmt(me.finished ? me.finishTime : race.clock * 1000 - race.start)}<br>Last ${fmt(me.lastLap)}<br>Best ${fmt(lap.best)}`;
   board.innerHTML = order.map((r, k) => `<div class="${r === me ? 'me' : ''}">${k + 1}. ${label(r)}${r.finished ? ' 🏁' : ''}</div>`).join('');
-  spd.textContent = race.phase === 'podium' ? '' : Math.round(Math.abs(bike.speed || 0) * 3.6) + ' km/h';
+  speedo.draw(race.phase === 'podium' ? 0 : Math.abs(bike.speed || 0) * 3.6, dt);
   if (race.phase === 'podium' && bike.event) bike.event.t = 0;   // the bike rides itself now: no crash/landing callouts
   if (bike.event) { evt.textContent = bike.event.text; evt.style.opacity = 1; bike.event.t -= dt; if (bike.event.t <= 0) { bike.event = null; evt.style.opacity = 0; } }
   return order;

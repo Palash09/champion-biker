@@ -45,8 +45,8 @@ export const SX1 = {
 
 // Anaheim-style: tight and technical. After the start straight the track snakes through five short lanes joined by
 // hairpins, packed with rhythm, whoops and sand; the finish table sits on the return lane.
-export const SX2 = {
-  name: 'Anaheim', key: 'sx2', blurb: 'Tight and technical: a snake of short lanes and hairpins',
+export const SX2 = { stadium: 'ballpark',
+  name: 'Anaheim', key: 'sx2', blurb: 'Open-air ballpark at dusk: a tight snake of short lanes and hairpins',
   points: [
     [-58, -27], [-30, -27], [0, -27], [35, -27], [52, -27],
     [64, -24], [70, -14], [70, -2], [70, 10],
@@ -71,8 +71,8 @@ export const SX2 = {
 
 // Daytona-style: fast and sandy. A sweeping sand turn round the whole east end, a big triple and the finish jump on
 // the long back straight, sand whoops in the infield and a sand sweeper back onto the start straight.
-export const SX3 = {
-  name: 'Daytona', key: 'sx3', blurb: 'Fast and sandy: sweeping turns, big triple, sand whoops',
+export const SX3 = { stadium: 'speedway',
+  name: 'Daytona', key: 'sx3', blurb: 'Speedway infield in daylight: sweeping turns, big triple, sand',
   points: [
     [-64, -27], [-30, -27], [0, -27], [30, -27], [50, -26],
     [66, -20], [75, -7], [75, 8], [66, 21], [50, 27],
