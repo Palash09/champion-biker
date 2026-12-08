@@ -201,7 +201,7 @@ export class Announcer {
     // which clips exist: read the folder listing (dev server); where there's no listing, ask for each clip
     fetch('assets/voice/').then(r => r.ok ? r.text() : Promise.reject())
       .then(html => ids.forEach(id => html.includes(`${id}.mp3`) && this.have.add(id)))
-      .catch(() => ids.forEach(id => fetch(`assets/voice/${id}.mp3`, { method: 'HEAD' }).then(r => r.ok && this.have.add(id), () => {})));
+      .catch(() => ids.forEach(id => this.have.add(id)));   // no listing (static host): assume every clip is there; a missing one just stays silent
   }
   get enabled() { return this.have.size > 0; }
   load(id) {

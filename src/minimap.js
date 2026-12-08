@@ -1,7 +1,7 @@
 // Mini-map: the track route seen from above with every rider as a dot in their team colour (you: larger, outlined).
 // Works for any track: the route is fitted to the canvas, longest side across.
 export function makeMinimap(canvas, track) {
-  const S = track.samples, n = S.length, SIZE = 190, PAD = 12;
+  const S = track.samples, n = S.length, SIZE = 240, PAD = 14;
   const dpr = Math.min(devicePixelRatio, 2);
   canvas.width = canvas.height = SIZE * dpr;
   const g = canvas.getContext('2d'); g.scale(dpr, dpr);
@@ -25,19 +25,20 @@ export function makeMinimap(canvas, track) {
     draw(racers, me) {
       g.clearRect(0, 0, SIZE, SIZE);
       g.lineJoin = g.lineCap = 'round';
-      g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 8; g.stroke(route);
-      g.strokeStyle = '#c9b49a'; g.lineWidth = 5; g.stroke(route);
-      g.strokeStyle = '#ff9a3c'; g.lineWidth = 5; g.stroke(jumps);
+      g.strokeStyle = 'rgba(8,8,10,0.8)'; g.lineWidth = 11; g.stroke(route);   // dark edge keeps it readable over dirt, crowd or sky
+      g.strokeStyle = '#ececf0'; g.lineWidth = 5.5; g.stroke(route);
+      g.strokeStyle = '#ff7a1a'; g.lineWidth = 5.5; g.stroke(jumps);
       // start / finish line across the route
-      for (const [i, col] of [[0, '#fff'], [track.finishIndex, '#222']]) {
+      for (const [i, col] of [[0, '#22c55e'], [track.finishIndex, '#0e0e10']]) {
         const s = S[i], [u, v] = at(s.x + s.tz * 5, s.z - s.tx * 5), [u2, v2] = at(s.x - s.tz * 5, s.z + s.tx * 5);
-        g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(u, v); g.lineTo(u2, v2); g.stroke();
+        g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.moveTo(u, v); g.lineTo(u2, v2); g.stroke();
       }
       for (const r of [...racers.filter(r => r !== me), me]) {   // you last, on top
         const p = r.bike.body.translation(), [u, v] = at(p.x, p.z), big = r === me;
-        g.beginPath(); g.arc(u, v, big ? 6 : 4.5, 0, Math.PI * 2);
+        if (big) { g.beginPath(); g.arc(u, v, 11, 0, Math.PI * 2); g.fillStyle = 'rgba(8,8,10,0.55)'; g.fill(); }   // halo so you find yourself at a glance
+        g.beginPath(); g.arc(u, v, big ? 7.5 : 5.5, 0, Math.PI * 2);
         g.fillStyle = hex(r.team); g.globalAlpha = r.bike.crash > 0 ? 0.45 : 1; g.fill(); g.globalAlpha = 1;
-        g.lineWidth = big ? 2.5 : 1.2; g.strokeStyle = big ? '#fff' : 'rgba(0,0,0,0.8)'; g.stroke();
+        g.lineWidth = big ? 3 : 1.5; g.strokeStyle = big ? '#fff' : 'rgba(8,8,10,0.9)'; g.stroke();
       }
     },
   };

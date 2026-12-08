@@ -38,13 +38,13 @@
   #results .champ h3 { margin: 0 0 8px; font-size: 16px; color: #ececf0; }
   #results .champ .gain { color: #8d8f94; text-align: right; } #results .champ .pts { text-align: right; font-variant-numeric: tabular-nums; }
   #results .hint { margin-top: 12px; opacity: .75; font-size: 14px; }
-  #minimap { position: fixed; top: 168px; right: 14px; width: 190px; height: 190px; pointer-events: none; }
+  #minimap { position: fixed; top: 168px; right: 14px; width: 240px; height: 240px; pointer-events: none; }
   body.paused #minimap, body.podium #minimap { display: none; }
   /* intro poster: the live in-engine shot behind, the title set big on the dark lower-left */
   #intro { position: fixed; inset: 0; display: none; align-items: flex-end; padding: 0 64px 72px; color: #ececf0; font-family: Barlow, system-ui, sans-serif;
     background: linear-gradient(20deg, rgba(10,10,12,.92) 0%, rgba(10,10,12,.55) 38%, rgba(10,10,12,0) 62%); }
   body.intro #intro { display: flex; }
-  body.intro:not(:has(#intro.ready)) { background: #0e0e10; }
+  body.intro:not(:has(#intro.ready)) { background: #0e0e10 url(assets/poster.jpg) 62% center / cover no-repeat; }   /* still image until the live poster or the race is ready */
   body.intro #hud, body.intro #board, body.intro #minimap, body.intro #event, body.intro #help, body.intro #speed { display: none; }
   .i-kicker { color: #a3a3ab; font-size: 17px; font-weight: 500; }
   #intro h1 { margin: 12px 0 0; font: 800 clamp(88px, 13vw, 200px)/.86 "Barlow Condensed", sans-serif; letter-spacing: -.01em; text-transform: uppercase; }
@@ -202,11 +202,16 @@
 <div id="intro">
   <div class="i-copy">
     <div class="i-kicker">Supercross and motocross · 6 riders · one gate</div>
+    <script>{ // a round or race loading straight from the menu: name it on the loading screen
+      const q = new URLSearchParams(location.search), n = { sx1: 'Classic', sx2: 'Anaheim', sx3: 'Daytona', mx1: 'Outdoor MX' }[q.get('track')];
+      const c = q.has('champ') && JSON.parse(localStorage.getItem('cbChamp') || 'null');
+      if (q.has('go') && n) document.currentScript.previousElementSibling.textContent = c ? `Championship · Round ${c.round + 1} of 4 · ${n}` : n;
+    }</script>
     <h1>Champion<br>Biker</h1>
     <p class="i-press"><span class="i-load">Loading the stadium</span><span class="i-go"><span class="k-only">Press any key to start</span><span class="t-only">Tap to start</span></span></p>
   </div>
 </div>
-<div id="pause"><div><h1>PAUSED</h1><p class="k-only">Press Enter to resume · Q for the menu</p><p class="t-only t-pause"><button data-tap="Enter">Resume</button><button data-tap="KeyQ">Menu</button></p></div></div>
+<div id="pause"><div><h1>PAUSED</h1><p class="k-only">Esc or Enter to resume · Q for the menu</p><p class="t-only t-pause"><button data-tap="Enter">Resume</button><button data-tap="KeyQ">Menu</button></p></div></div>
 <div id="results"><div class="card"></div></div>
 <div id="help">W throttle · S/Space brake · A/D steer · ↑/↓ lean forward/back (ground and air) · R reset · C camera · M mute · Esc pause · Enter restart race / resume · gamepad: RT/LT, left stick steer, right stick lean</div>
 <script type="module" src="src/main.js"></script>

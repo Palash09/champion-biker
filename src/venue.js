@@ -45,13 +45,22 @@ export async function loadFan(url = 'assets/props/spectator.glb') {
   return fan;
 }
 
-export function instance(scene, mesh, list, matrixOf, color, shadows = true) {
-  const im = new THREE.InstancedMesh(mesh.geometry, mesh.material, list.length);
-  const m = new THREE.Matrix4();
-  list.forEach((it, i) => { im.setMatrixAt(i, matrixOf(it, m)); if (color) im.setColorAt(i, color(it, i)); });
-  im.castShadow = shadows; im.receiveShadow = true;
-  scene.add(im);
-  return im;
+// Static instances, split into CELL-metre grid cells (one InstancedMesh each) so the camera and the shadow camera skip
+// the cells they can't see instead of drawing the whole venue every pass.
+export function instance(scene, mesh, list, matrixOf, color, shadows = true, CELL = 60) {
+  const m = new THREE.Matrix4(), p = new THREE.Vector3(), cells = new Map();
+  list.forEach((it, i) => {
+    matrixOf(it, m); const c = color?.(it, i);
+    p.setFromMatrixPosition(m); const k = Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push([m.clone(), c?.clone()]);   // callbacks may hand back one shared Color
+  });
+  for (const items of cells.values()) {
+    const im = new THREE.InstancedMesh(mesh.geometry, mesh.material, items.length);
+    items.forEach(([mm, c], i) => { im.setMatrixAt(i, mm); if (c) im.setColorAt(i, c); });
+    im.castShadow = shadows; im.receiveShadow = true; im.computeBoundingSphere();
+    scene.add(im);
+  }
 }
 export const yawMatrix = (x, y, z, yaw, m, s = 1) => m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(s, s, s));
 

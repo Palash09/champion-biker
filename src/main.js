@@ -24,6 +24,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { track as trackEvent } from './analytics.js';
 
 await RAPIER.init();
 // track from ?track= (sx1/sx2/sx3 stadium, mx1 outdoor; the old ?venue=mx still works), picked in the menu
@@ -38,7 +39,7 @@ if (!document.createElement('canvas').getContext('webgl2')) {   // no 3D: say so
   throw new Error('WebGL 2 unavailable');
 }
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // 1.5 looks as sharp with MSAA and draws 44% fewer pixels than 2 on Retina
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -276,9 +277,10 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB' && race.phase === 'gate' && !CHAMP) {   // next bike class (reloads with it)
     const u = new URL(location.href); u.searchParams.set('bike', CLASSES[(CLASSES.indexOf(CLASS) + 1) % CLASSES.length]); location.href = u;
   }
-  if (e.code === 'Escape' && !paused && !menuOpen && (race.phase === 'gate' || race.phase === 'race')) setPaused(true);
+  if (e.code === 'Escape' && paused) setPaused(false);   // Esc toggles, like most games
+  else if (e.code === 'Escape' && !menuOpen && (race.phase === 'gate' || race.phase === 'race')) setPaused(true);
   else if (e.code === 'Enter' && CHAMP && (race.phase === 'done' || race.phase === 'podium')) {   // next round, or the menu after the last
-    scoreRound(); leaving = true; advance(CHAMP); location.href = CHAMP.done ? location.pathname : roundUrl(CHAMP);
+    scoreRound(); leaving = true; advance(CHAMP); if (CHAMP.done) trackEvent('champ_done', { pos: table(CHAMP).findIndex(r => r.num === me.num) + 1, bike: CLASS }); location.href = CHAMP.done ? location.pathname : roundUrl(CHAMP);
   }
   else if (e.code === 'Enter') paused ? setPaused(false) : resetRace();
   if (e.code === 'KeyQ' && !menuOpen) location.reload();   // back to the menu (it opens on load)
@@ -319,6 +321,7 @@ const lap = { best: +localStorage[BEST] || 0 };
 const gate = venue.gate;
 const race = { phase: 'gate', t: 0, dropAt: 0, start: 0, holeshot: null, order: racers };
 function resetRace() {
+  if (race.phase === 'race' && !AUTO) trackEvent('restart', ev({ lap: me.laps + 1 }));
   racers.forEach((r, k) => {
     const g = gateSlot(k); r.place(g.i, g.l);
     Object.assign(r, { sector: 0, laps: 0, valid: false, racing: false, finished: false, finishTime: 0, lastLap: 0, bestLap: 0, stuck: 0, off: null, sendBack: undefined });
@@ -334,12 +337,16 @@ function resetRace() {
 }
 function dropGate(now) {
   race.phase = 'race'; race.start = now;
+  if (!AUTO) trackEvent('start', ev());
   for (const r of racers) { r.racing = true; r.valid = true; r.lapStart = now; }
   bike.event = { text: 'GO!', t: 1 };
   if (audio.ctx) { audio.beep(1320, 0.4); audio.gateDrop(); }
   mic.say(LINES.drop(), true);
 }
 const HOLD = { thr: 0, brk: 1, steer: 0, lean: 0 };
+// analytics: what every race event carries
+const ev = (x = {}) => ({ track: DEF.key, bike: CLASS, mode: CHAMP ? 'champ' : 'single', round: CHAMP ? CHAMP.round + 1 : 0, ...x });
+addEventListener('pagehide', () => { if (race.phase === 'race' && !AUTO) trackEvent('quit', ev({ lap: me.laps + 1, pos: standings(racers).indexOf(me) + 1 })); });   // closed the tab, reloaded or went to the menu mid-race
 const COUNT_FROM = 2;   // "Riders ready" for 2 s, then 3-2-1 and the gate drops on GO
 
 // ---------- camera ----------
@@ -465,6 +472,7 @@ function finishRace() {
   race.phase = 'done'; race.doneAt = performance.now();
   audio.ctx && audio.cheer(1);
   const order = standings(racers), p = order.indexOf(me) + 1;
+  if (!AUTO) trackEvent('finish', ev({ pos: p }));
   if (p === 1) mic.say(LINES.youWin(), true); else { mic.say(LINES.wins(order[0]), true); mic.say(LINES.youFinish(p), false, true); }
 }
 // championship: score this round once (finishing order when the results first show), then the series table

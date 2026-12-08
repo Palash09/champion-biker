@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Champion Biker · Analytics</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23121214'/%3E%3Cpath d='M44 21a15 15 0 1 0 0 22' fill='none' stroke='%23ff7a1a' stroke-width='9' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap">
+<!-- Analytics dashboard for Champion Biker, served at stats.palasharma.com behind Vercel Authentication.
+     It reads its own /api/stats (same origin, no key). ?sample previews the layout with made-up numbers. -->
+<style>
+  .viz-root {
+    color-scheme: dark;
+    --bg: #0e0e10; --surface-1: #191919; --line: rgba(236,236,240,.08); --grid: rgba(236,236,240,.07);
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --text-muted: #77777f; --accent: #ff7a1a;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text-primary); font: 400 14px/1.45 Barlow, system-ui, sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 32px 48px; }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+  h1 { font: 600 26px 'Barlow Condensed', sans-serif; margin: 0; letter-spacing: .01em; } h1 b { color: var(--accent); font-weight: 600; }
+  .sub { color: var(--text-secondary); }
+  .controls { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  input, select, button { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  button { cursor: pointer; } button.primary { background: #ececf0; color: #0e0e10; border-color: transparent; font-weight: 500; }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .note { color: var(--text-muted); font-size: 13px; margin: -12px 0 20px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .tile, .card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; }
+  .tile { padding: 16px 18px; }
+  .tile .k { color: var(--text-secondary); font-size: 13px; }
+  .tile .v { font: 500 32px 'Barlow Condensed', sans-serif; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tile .d { color: var(--text-muted); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .card { padding: 18px 20px; min-width: 0; }
+  .card h2 { font: 500 15px Barlow, sans-serif; margin: 0 0 2px; } .card .cap { color: var(--text-muted); font-size: 12px; margin-bottom: 12px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  svg { display: block; width: 100%; overflow: visible; }
+  svg text { fill: var(--text-muted); font: 11px Barlow, sans-serif; }
+  .bars .row { display: grid; grid-template-columns: 96px 1fr 44px; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; }
+  .bars .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+  .bars .track { height: 6px; background: var(--grid); border-radius: 3px; } .bars .fill { height: 6px; border-radius: 3px; background: var(--series-1); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 8px 6px; border-bottom: 1px solid var(--line); } th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
+  td .bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--series-1); vertical-align: middle; margin-right: 8px; }
+  #tip { position: fixed; pointer-events: none; background: #26262a; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; display: none; z-index: 9; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+  #tip b { display: block; font-weight: 500; margin-bottom: 4px; } #tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .empty { color: var(--text-muted); padding: 40px 0; text-align: center; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body class="viz-root">
+<div class="wrap">
+  <header>
+    <div><h1><b>C</b>hampion Biker analytics</h1><div class="sub" id="status">Not loaded</div></div>
+    <div class="controls">
+      <select id="days" aria-label="Date range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select>
+      <button class="primary" id="load">Refresh</button>
+    </div>
+  </header>
+  <p class="note">Anonymous counts: one random id per browser, no cookies. Visits count once per browser session; dates are UTC.</p>
+  <div id="out"><div class="empty">Loading…</div></div>
+</div>
+<div id="tip"></div>
+<script>
+const API = 'api/stats';
+const TRACKS = { sx1: 'Classic', sx2: 'Anaheim', sx3: 'Daytona', mx1: 'Outdoor MX' };
+const BIKES = { mx85: '85cc', mx125: '125cc', mx250: '250F', mx450: '450F' };
+const $ = s => document.querySelector(s), tip = $('#tip');
+const nf = n => (n ?? 0).toLocaleString('en-US'), pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
+
+function sample(n) {   // made-up numbers for previewing the layout
+  let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const days = [...Array(n)].map((_, i) => {
+    const d = new Date(Date.now() - (n - 1 - i) * 864e5).toISOString().slice(0, 10), v = Math.round(20 + i * 1.6 + r() * 25), p = Math.round(v * (0.55 + r() * 0.2));
+    const c = { visit: v, 'visit:new': Math.round(v * .6) }; let s = 0;
+    for (const t of Object.keys(TRACKS)) { const st = Math.round(p * (t === 'sx1' ? .9 : .35 + r() * .3)), f = Math.round(st * (.45 + r() * .2)), q = Math.round((st - f) * .7);
+      c['start:' + t] = st; c['finish:' + t] = f; c['quit:' + t] = q; c.start = (c.start || 0) + st; c.finish = (c.finish || 0) + f; c.quit = (c.quit || 0) + q; s += st; }
+    for (let k = 1; k <= 6; k++) c['finish:pos:' + k] = Math.round(c.finish * [.12, .14, .17, .19, .2, .18][k - 1]);
+    [1, 2, 3].forEach(l => c['quit:lap:' + l] = Math.round(c.quit * [.55, .3, .15][l - 1]));
+    Object.keys(BIKES).forEach((b, k) => c['start:bike:' + b] = Math.round(s * [.08, .12, .25, .55][k]));
+    c['start:mode:champ'] = Math.round(s * .3); c['start:mode:single'] = s - c['start:mode:champ']; c.champ_done = Math.round(r() * 3); c.restart = Math.round(s * .1);
+    return { date: d, counts: c, visitors: Math.round(v * .9), players: p };
+  });
+  return { days, visitorsAll: Math.round(days.reduce((s, d) => s + d.visitors, 0) * .8), playersAll: Math.round(days.reduce((s, d) => s + d.players, 0) * .7), sample: true };
+}
+
+async function load() {
+  const n = +$('#days').value;
+  if (new URLSearchParams(location.search).has('sample')) return render(sample(n));
+  $('#status').textContent = 'Loading…';
+  try {
+    const r = await fetch(`${API}?days=${n}`);
+    if (!r.ok) throw new Error(r.status === 404 ? 'No stats endpoint here (open stats.palasharma.com, or add ?sample)' : 'Server error ' + r.status);
+    render(await r.json());
+  } catch (e) { $('#status').textContent = e.message; }
+}
+$('#load').onclick = load; $('#days').onchange = load;
+
+const sum = (days, f) => days.reduce((s, d) => s + (d.counts[f] || 0), 0);
+
+function render(data) {
+  const D = data.days, T = f => sum(D, f);
+  $('#status').textContent = (data.sample ? 'Sample data · ' : 'Updated ') + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ` · ${D[0].date} to ${D[D.length - 1].date}`;
+  const starts = T('start'), fin = T('finish'), quits = T('quit');
+  const tiles = [
+    ['Unique visitors', nf(data.visitorsAll), 'all time'],
+    ['Unique players', nf(data.playersAll), `all time · ${pct(data.playersAll, data.visitorsAll)} of visitors`],
+    ['Visits', nf(T('visit')), `${nf(T('visit:new'))} first-time`],
+    ['Races started', nf(starts), `${nf(T('restart'))} restarted mid-race`],
+    ['Races finished', nf(fin), `${pct(fin, starts)} of started`],
+    ['Left mid-race', nf(quits), `${pct(quits, starts)} of started`],
+    ['Championships completed', nf(T('champ_done')), `${nf(T('start:mode:champ'))} championship races`],
+  ];
+  const tracks = Object.entries(TRACKS).map(([k, name]) => ({ name, s: T('start:' + k), f: T('finish:' + k), q: T('quit:' + k) })).sort((a, b) => b.s - a.s);
+  const maxS = Math.max(1, ...tracks.map(t => t.s));
+  $('#out').innerHTML = `
+    <div class="tiles">${tiles.map(([k, v, d]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('')}</div>
+    <div class="grid">
+      <div class="card"><h2>Visitors and players per day</h2><div class="cap">Unique per day; players started at least one race</div><div id="c1"></div></div>
+      <div class="card"><h2>From visit to finish</h2><div class="cap">Selected range</div><div class="bars" id="funnel"></div></div>
+    </div>
+    <div class="grid">
+      <div class="card"><h2>Races per day</h2><div class="cap">Started, finished, and left before the flag</div><div id="c2"></div></div>
+      <div class="card"><h2>Where players leave</h2><div class="cap">Lap they were on when they left</div><div class="bars" id="laps"></div>
+        <h2 style="margin-top:18px">Finishing position</h2><div class="cap">Player's place at the flag</div><div class="bars" id="pos"></div></div>
+    </div>
+    <div class="grid">
+      <div class="card"><h2>Tracks</h2><div class="cap">Ranked by races started</div>
+        <table><thead><tr><th>Track</th><th style="width:40%">Started</th><th>Finished</th><th>Left</th><th>Finish rate</th></tr></thead><tbody>
+        ${tracks.map(t => `<tr><td>${t.name}</td><td><span class="bar" style="width:${Math.max(2, 70 * t.s / maxS)}%"></span>${nf(t.s)}</td><td>${nf(t.f)}</td><td>${nf(t.q)}</td><td>${pct(t.f, t.s)}</td></tr>`).join('')}
+        </tbody></table></div>
+      <div class="card"><h2>Bikes</h2><div class="cap">Races started per class</div><div class="bars" id="bikes"></div>
+        <h2 style="margin-top:18px">Mode</h2><div class="cap">Races started</div><div class="bars" id="modes"></div></div>
+    </div>`;
+  bars('#funnel', [['Visits', T('visit')], ['Races started', starts], ['Races finished', fin], ['Championships', T('champ_done')]]);
+  bars('#laps', [1, 2, 3].map(l => ['Lap ' + l, T('quit:lap:' + l)]));
+  bars('#pos', [1, 2, 3, 4, 5, 6].map(p => ['P' + p, T('finish:pos:' + p)]));
+  bars('#bikes', Object.entries(BIKES).map(([k, n]) => [n, T('start:bike:' + k)]));
+  bars('#modes', [['Single race', T('start:mode:single')], ['Championship', T('start:mode:champ')]]);
+  line('#c1', D, [['Visitors', d => d.visitors, 'var(--series-1)'], ['Players', d => d.players, 'var(--series-2)']]);
+  line('#c2', D, [['Started', d => d.counts.start || 0, 'var(--series-1)'], ['Finished', d => d.counts.finish || 0, 'var(--series-3)'], ['Left', d => d.counts.quit || 0, 'var(--series-2)']]);
+}
+
+function bars(sel, rows) {   // one series: ranked list with thin bars, value in text ink
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  $(sel).innerHTML = rows.map(([k, v]) => `<div class="row"><span>${k}</span><div class="track"><div class="fill" style="width:${100 * v / max}%"></div></div><span>${nf(v)}</span></div>`).join('');
+}
+
+function line(sel, D, series) {
+  const el = $(sel), W = el.clientWidth || 700, H = 220, L = 36, R = 64, Tp = 8, B = 24;
+  const max = Math.max(1, ...series.flatMap(([, f]) => D.map(f))), step = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / step) * step;
+  const x = i => L + (W - L - R) * (D.length > 1 ? i / (D.length - 1) : .5), y = v => Tp + (H - Tp - B) * (1 - v / top);
+  const ticks = [0, .25, .5, .75, 1].map(t => Math.round(top * t));
+  const every = Math.ceil(D.length / 6);
+  let s = `<div class="legend">${series.map(([n, , c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div><svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${series.map(s => s[0]).join(', ')} per day">`;
+  s += ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${nf(t)}</text>`).join('');
+  s += D.map((d, i) => i % every ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${d.date.slice(5).replace('-', '/')}</text>`).join('');
+  for (const [n, f, c] of series) {
+    s += `<path d="${D.map((d, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(f(d)).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last = D.length - 1; s += `<text x="${x(last) + 8}" y="${y(f(D[last])) + 4}" style="fill:var(--text-secondary)">${n}</text>`;   // direct label at the line end
+  }
+  s += `<line class="xh" y1="${Tp}" y2="${H - B}" stroke="var(--text-muted)" stroke-dasharray="2 3" style="display:none"/>`;
+  s += series.map(([, , c], k) => `<circle class="dot${k}" r="4" fill="${c}" stroke="var(--surface-1)" stroke-width="2" style="display:none"/>`).join('');
+  s += `<rect x="${L}" y="0" width="${W - L - R}" height="${H - B}" fill="transparent"/></svg>`;
+  el.innerHTML = s;
+  const svg = el.querySelector('svg'), xh = svg.querySelector('.xh');
+  svg.querySelector('rect').onmousemove = e => {   // crosshair + tooltip on the nearest day
+    const b = svg.getBoundingClientRect(), px = (e.clientX - b.left) * W / b.width;
+    const i = Math.max(0, Math.min(D.length - 1, Math.round((px - L) / (W - L - R) * (D.length - 1))));
+    xh.setAttribute('x1', x(i)); xh.setAttribute('x2', x(i)); xh.style.display = '';
+    series.forEach(([, f], k) => { const c = svg.querySelector('.dot' + k); c.setAttribute('cx', x(i)); c.setAttribute('cy', y(f(D[i]))); c.style.display = ''; });
+    tip.innerHTML = `<b>${D[i].date}</b>` + series.map(([n, f, c]) => `<div><i style="background:${c}"></i>${n}: ${nf(f(D[i]))}</div>`).join('');
+    tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - 160, e.clientX + 14) + 'px'; tip.style.top = e.clientY + 14 + 'px';
+  };
+  svg.querySelector('rect').onmouseleave = () => { tip.style.display = 'none'; xh.style.display = 'none'; series.forEach((_, k) => svg.querySelector('.dot' + k).style.display = 'none'); };
+}
+load();
+</script>
+</body>
+</html>
