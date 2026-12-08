@@ -4,6 +4,8 @@ A Supercross and motocross racing game that runs in the browser. Race five AI ri
 
 Play it at **https://championbiker.palasharma.com** (keyboard, gamepad or touch). Pushes to `main` deploy automatically.
 
+Anonymous play analytics (visits, races started / finished / left, tracks, bikes) go to `api/track.js`. The dashboard in `dashboard/` is a separate, login-protected Vercel project at stats.palasharma.com.
+
 Built with [three.js](https://threejs.org) and [Rapier](https://rapier.rs) physics, loaded from a CDN, so there is no build step.
 
 ## Run it
