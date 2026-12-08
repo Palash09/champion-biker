@@ -26,12 +26,7 @@
   ],
   "redirects": [
     {
-      "source": "/dashboard",
-      "destination": "https://stats.palasharma.com/",
-      "permanent": false
-    },
-    {
-      "source": "/dashboard/:path*",
+      "source": "/dashboard(/.*)?",
       "destination": "https://stats.palasharma.com/",
       "permanent": false
     }
