@@ -33,6 +33,10 @@ const AUTO = Q.has('demo');   // demo/video capture: the player's bike rides its
 const CHAMP = (c => c && !c.done && Q.has('go') && ROUNDS[c.round] === DEF.key ? c : null)(Q.has('champ') && loadChamp());   // a championship round
 
 // ---------- renderer / scene ----------
+if (!document.createElement('canvas').getContext('webgl2')) {   // no 3D: say so instead of a blank page
+  document.body.className = ''; document.body.innerHTML = '<p style="font: 500 18px Barlow, sans-serif; color: #ececf0; background: #0e0e10; position: fixed; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; padding: 32px">Champion Biker needs WebGL 2, which this browser has turned off or does not support.<br>Try a current Chrome, Edge, Firefox or Safari, with hardware acceleration on.</p>';
+  throw new Error('WebGL 2 unavailable');
+}
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -46,7 +50,8 @@ const DAY = DEF.outdoor || DEF.stadium === 'speedway';
 const sun = DAY ? setupDayLighting(scene, renderer) : setupNightLighting(scene, renderer, DEF.stadium);   // sun, or the key light from the roof rigs
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), DAY ? 0.15 : 0.55, 0.5, 0.9));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), DAY ? 0.15 : 0.55, 0.5, 0.9);
+composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 // ---------- track ----------
@@ -569,8 +574,21 @@ function updateHud(now, dt) {
 
 const minimap = makeMinimap(document.getElementById('minimap'), track);
 resetRace();
+// auto quality: if a race averages under ~45 fps for 3 s, step down once (pixel ratio 1), then again (no bloom, no shadows)
+const quality = { level: 0, ms: 0, n: 0 };
+function autoQuality(ms) {
+  if (quality.level >= 2 || ms > 250 || document.hidden || (race.phase !== 'gate' && race.phase !== 'race')) return;   // skip tab-switch gaps and menus
+  quality.ms += ms; quality.n++;
+  if (quality.ms < 3000) return;
+  const avg = quality.ms / quality.n; quality.ms = quality.n = 0;
+  if (avg < 22) return;
+  if (++quality.level === 1 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); composer.setPixelRatio(1); }
+  else { quality.level = 2; bloom.enabled = false; sun.castShadow = false; }
+  console.info(`quality step ${quality.level} (avg ${avg.toFixed(1)} ms)`);
+}
 let acc = 0, last = performance.now(), screenT = 0, intro = null;
 renderer.setAnimationLoop(now => {
+  if (!paused) autoQuality(now - last);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const inp = readInput();
   if (paused || race.phase === 'train') { updatePauseCamera(dt); composer.render(); return; }
