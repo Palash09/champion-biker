@@ -27,6 +27,7 @@ await RAPIER.init();
 // track from ?track= (sx1/sx2/sx3 stadium, mx1 outdoor; the old ?venue=mx still works), picked in the menu
 const Q = new URLSearchParams(location.search);
 const DEF = TRACKS[Q.get('track')] || (Q.get('venue') === 'mx' ? MX1 : SX1);
+const AUTO = Q.has('demo');   // demo/video capture: the player's bike rides itself
 const CHAMP = (c => c && !c.done && Q.has('go') && ROUNDS[c.round] === DEF.key ? c : null)(Q.has('champ') && loadChamp());   // a championship round
 
 // ---------- renderer / scene ----------
@@ -405,7 +406,7 @@ function tick(inp) {
   }
   for (const r of racers) {
     let i = HOLD;
-    if (race.phase !== 'gate') i = r === me && !me.finished ? inp : r.drive(racers, SPEEDS);
+    if (race.phase !== 'gate') i = r === me && !me.finished && !AUTO ? inp : r.drive(racers, SPEEDS);
     // the AI's throttle drives its engine sound; at the gate they blip the throttle through the countdown
     r.lastInput = race.phase === 'gate' && r.ai ? { thr: race.t > COUNT_FROM ? 0.45 + 0.4 * Math.sin(race.clock * 6 + r.idx * 1.7) : 0.05 } : i;
     r.bike.step(dt, i, SURFACES);
@@ -581,6 +582,7 @@ renderer.setAnimationLoop(now => {
   if (race.phase === 'podium') { podium.update(dt); if ((race.resT = (race.resT || 0) + dt) > 0.5) { race.resT = 0; showResults(); } }
   updateCamera(dt);
   intro?.update(dt);
+  window.__director?.(dt);   // demo capture: scripted camera
   if (race.phase === 'race') commentary();
   audio.update(dt, camera, racers, me, race.phase === 'gate' ? { thr: inp.thr } : inp);   // rev at the gate
 
@@ -673,4 +675,4 @@ if (menuOpen) {
   document.body.classList.remove('intro');
   const u = new URL(location.href); u.searchParams.delete('go'); history.replaceState(null, '', u);   // Q / reload opens the menu again
 }
-window.game = { audio, mic, rider, racers, race, bike, track, world, lap, sim, respawn, resetRace, dropGate: () => dropGate(race.clock * 1000), scene, trackMesh, sun, renderer };
+window.game = { camera, followSun, groundAt, audio, mic, rider, racers, race, bike, track, world, lap, sim, respawn, resetRace, dropGate: () => dropGate(race.clock * 1000), scene, trackMesh, sun, renderer };
