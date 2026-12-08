@@ -1,0 +1,6 @@
+.DS_Store
+# raw downloads and reference images (the game uses the clips in assets/voice)
+Dirt-Bike-Audio/
+Dirt-Bike.jpg
+node_modules/
+.env

@@ -1,0 +1,37 @@
+# Champion Biker
+
+A Supercross and motocross racing game that runs in the browser. Race five AI riders on three stadium tracks and one outdoor course, on four bike classes, in single races or a four-round championship.
+
+Built with [three.js](https://threejs.org) and [Rapier](https://rapier.rs) physics, loaded from a CDN, so there is no build step.
+
+## Run it
+
+```bash
+python3 tools/serve.py 8765 .
+```
+
+Then open http://localhost:8765.
+
+## Controls
+
+| Key | Action |
+|---|---|
+| W | Throttle |
+| S / Space | Brake |
+| A / D | Steer |
+| ↑ / ↓ | Lean forward / back |
+| R | Reset the bike |
+| C | Camera |
+| M | Mute |
+| Esc | Pause |
+| Q | Back to the menu |
+
+A gamepad works too: RT/LT for throttle and brake, left stick to steer, right stick to lean.
+
+## Layout
+
+- `src/` game code: physics, AI, tracks, venues, menu, music
+- `assets/` models and audio used by the game
+- `tripo/` source models the game assets were made from
+- `tools/` dev server, model processing and AI training scripts
+- `PLAN.md` design plan and progress log
