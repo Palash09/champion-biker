@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Champion Biker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;800&display=swap">
 <style>
@@ -118,11 +118,59 @@
   .m-bar { display: flex; align-items: center; gap: 24px; padding: 24px 40px; border-top: 1px solid var(--line); }
   .m-keys { flex: 1; color: var(--t3); font-size: 13px; }
   .m-back { padding: 12px 20px; background: none; border: 1px solid var(--line); border-radius: 10px; transition: background-color .15s; } .m-back:hover { background: var(--s1); }
-  .m-go { display: flex; align-items: center; padding: 12px 20px 12px 24px; background: var(--acc); color: #141414 !important; border: 0; border-radius: 10px; font-weight: 600 !important; font-size: 16px !important;
+  .m-go { margin-left: auto; display: flex; align-items: center; padding: 12px 20px 12px 24px; background: var(--acc); color: #141414 !important; border: 0; border-radius: 10px; font-weight: 600 !important; font-size: 16px !important;
     transition: background-color .15s; }
   .m-go:hover { background: #ff8c3a; } .m-go:active { transform: scale(.98); }
   .m-go kbd { border-color: rgba(20,20,20,.25) !important; color: rgba(20,20,20,.7) !important; }
   @media (max-width: 900px) { .m-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .m-bikes { flex-direction: column; } .m-info { width: auto; } .m-stage { min-height: 320px; } }
+  @media (max-height: 520px) {   /* phones sideways: same menu, tighter */
+    .m-top { padding: 10px 20px; } .m-brand { font-size: 20px; } .m-gear { width: 36px; height: 36px; margin-left: 12px; }
+    .m-set { top: 52px; right: 20px; }
+    .m-step { padding: 0 20px; } #menu h1 { font-size: 26px; } .m-head p { display: none; }
+    .m-tracks, .m-modes { gap: 10px; } .m-grid { gap: 8px; }
+    .m-card { padding: 8px 8px 10px; gap: 6px; border-radius: 12px; } .m-card p { font-size: 12px; line-height: 1.3; }
+    .m-tracks .m-card p { display: none; } .m-cap b { font-size: 17px; } .m-cap span { font-size: 11px; }
+    .m-mode { min-height: 0; padding: 12px; } .m-fig b { font-size: 40px; }
+    .m-bikes { gap: 12px; } .m-info { width: 220px; } .m-plate { margin-top: 10px; width: 84px; height: 60px; border-width: 4px; } .m-plate b { font-size: 38px; }
+    .m-name { margin-top: 8px; font-size: 22px; } .m-stats { margin-top: 12px; gap: 8px 12px; } .m-note { margin-top: 10px; }
+    .m-arrow { width: 40px; height: 40px; margin-top: -20px; } .m-dots { bottom: 4px; } #menu .m-dots button { padding: 4px 8px; font-size: 12px; }
+    .m-bar { padding: 8px 20px; } .m-back, .m-go { padding: 9px 16px; }
+    #intro { padding: 0 28px 28px; } #intro h1 { font-size: clamp(56px, 17vh, 120px); } .i-kicker, .i-press { font-size: 14px; } .i-press { margin-top: 16px; }
+  }
+  /* ---------- touch ---------- */
+  .t-only { display: none !important; }
+  body.touch .t-only { display: revert !important; } body.touch .k-only, body.touch #help, body.touch #menu kbd, body.touch .m-keys { display: none !important; }
+  body.touch { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #touch { position: fixed; inset: 0; pointer-events: none; font-family: Barlow, system-ui, sans-serif; }
+  body.menu #touch, body.intro #touch, body.paused #touch { display: none; }
+  #touch button { pointer-events: auto; font: inherit; color: #ececf0; -webkit-tap-highlight-color: transparent; }
+  .t-stick { position: absolute; left: 0; bottom: 0; width: 45%; height: 70%; pointer-events: auto; touch-action: none; }
+  .t-base { position: absolute; left: 110px; top: calc(100% - 110px); width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
+    background: rgba(14,14,16,.35); border: 2px solid rgba(236,236,240,.25); transition: opacity .15s; opacity: .55; }
+  .t-base.on { opacity: 1; }
+  .t-knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(236,236,240,.85); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .t-pad { position: absolute; bottom: calc(20px + env(safe-area-inset-bottom)); border-radius: 50%; border: 2px solid rgba(236,236,240,.3); font-weight: 600; font-size: 16px; touch-action: none;
+    transition: background-color .1s, transform .1s; }
+  .t-gas { right: calc(24px + env(safe-area-inset-right)); width: 112px; height: 112px; background: rgba(255,122,26,.55); }
+  .t-brake { right: calc(150px + env(safe-area-inset-right)); width: 84px; height: 84px; background: rgba(14,14,16,.45); }
+  .t-pad.on { transform: scale(.94); } .t-gas.on { background: rgba(255,122,26,.85); } .t-brake.on { background: rgba(14,14,16,.75); }
+  .t-top { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+  .t-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: rgba(14,14,16,.78); border: 1px solid rgba(236,236,240,.28); }
+  .t-btn svg { width: 20px; height: 20px; fill: none; stroke: #ececf0; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .t-next { display: none; position: absolute; right: 24px; bottom: 24px; padding: 14px 28px; border: 0; border-radius: 12px; background: #ff7a1a; color: #141414 !important; font-weight: 600 !important; font-size: 17px; }
+  body.touch:has(#results[style*="flex"]) .t-next { display: block; }
+  body.touch:has(#results[style*="flex"]) .t-pad, body.touch:has(#results[style*="flex"]) .t-stick { display: none; }
+  .t-pause { margin-top: 20px; } .t-pause button { pointer-events: auto; margin: 0 6px; padding: 12px 24px; border-radius: 10px; border: 1px solid rgba(236,236,240,.2); background: rgba(23,23,26,.85); color: #ececf0; font: 600 16px Barlow, sans-serif; }
+  .t-pause button:first-child { background: #ff7a1a; color: #141414; border-color: #ff7a1a; }
+  #rotate { display: none; }
+  @media (orientation: portrait) { body.touch #rotate { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: #0e0e10; color: #ececf0; font: 500 18px Barlow, sans-serif; text-align: center; padding: 32px; } }
+  /* phones held sideways: smaller HUD, speedometer bottom centre clear of the pads */
+  body.touch #speed { width: 128px; height: 128px; right: auto; left: 50%; bottom: 8px; transform: translateX(-50%); }
+  @media (max-height: 520px) {
+    #hud { font-size: 13px; line-height: 1.35; } #pos { font-size: 28px; } #board { font-size: 11px; min-width: 120px; }
+    #minimap { width: 118px; height: 118px; top: 104px; } #event { font-size: 24px; }
+    #results .card { min-width: 0; padding: 12px 16px; font-size: 12px; max-height: 92vh; overflow: auto; } #results h2 { font-size: 15px; }
+  }
   #help { position: fixed; bottom: 16px; left: 12px; color: #fff; text-shadow: 0 1px 3px #000; font-size: 13px; opacity: .85; pointer-events: none; }
 </style>
 <script type="importmap">
@@ -139,15 +187,16 @@
 <div id="event"></div>
 <div id="board"></div>
 <canvas id="minimap"></canvas>
+<div id="rotate">Turn your phone sideways to race</div>
 <div id="menu"></div>
 <div id="intro">
   <div class="i-copy">
     <div class="i-kicker">Supercross and motocross · 6 riders · one gate</div>
     <h1>Champion<br>Biker</h1>
-    <p class="i-press"><span class="i-load">Loading the stadium</span><span class="i-go">Press any key to start</span></p>
+    <p class="i-press"><span class="i-load">Loading the stadium</span><span class="i-go"><span class="k-only">Press any key to start</span><span class="t-only">Tap to start</span></span></p>
   </div>
 </div>
-<div id="pause"><div><h1>PAUSED</h1><p>Press Enter to resume · Q for the menu</p></div></div>
+<div id="pause"><div><h1>PAUSED</h1><p class="k-only">Press Enter to resume · Q for the menu</p><p class="t-only t-pause"><button data-tap="Enter">Resume</button><button data-tap="KeyQ">Menu</button></p></div></div>
 <div id="results"><div class="card"></div></div>
 <div id="help">W throttle · S/Space brake · A/D steer · ↑/↓ lean forward/back (ground and air) · R reset · C camera · M mute · Esc pause · Enter restart race / resume · gamepad: RT/LT, left stick steer, right stick lean</div>
 <script type="module" src="src/main.js"></script>
