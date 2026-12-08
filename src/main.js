@@ -19,7 +19,6 @@ import { buildVenue, setupNightLighting } from './venue.js';
 import { buildOutdoor, setupDayLighting } from './outdoor.js';
 import { makeMinimap } from './minimap.js';
 import { makeSpeedo } from './speedo.js';
-import { makeTouch } from './touch.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -280,7 +279,6 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') bike.event = { text: audio.toggleMute() ? 'Sound off' : 'Sound on', t: 1 };
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-const touch = makeTouch();
 let gpY = false;
 function readInput() {
   const k = (...c) => c.some(x => keys[x]) ? 1 : 0;
@@ -290,7 +288,6 @@ function readInput() {
     lean: k('ArrowUp') - k('ArrowDown'),
   };
   if (!inp.steer) inp.steer = k('ArrowLeft') - k('ArrowRight');
-  if (touch.active) { inp.steer = inp.steer || touch.steer; inp.lean = inp.lean || touch.lean; }
   const gp = navigator.getGamepads?.()[0];
   if (gp) {
     const dz = v => Math.abs(v) > 0.12 ? v : 0;
@@ -672,7 +669,6 @@ if (menuOpen) {
     e.preventDefault(); e.stopImmediatePropagation();
     removeEventListener('keydown', go, true); removeEventListener('pointerdown', go, true);
     if (!audio.ctx) audio.init();   // this key/click is the gesture that allows sound
-    if (document.body.classList.contains('touch')) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }   // phones: full screen, sideways (where allowed)
     intro.dispose(); intro = null; document.body.classList.remove('intro');
     openMainMenu();
   };
