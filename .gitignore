@@ -5,3 +5,5 @@ Dirt-Bike.jpg
 node_modules/
 .env
 video/
+.vercel
+.DS_Store

@@ -2,6 +2,8 @@
 
 A Supercross and motocross racing game that runs in the browser. Race five AI riders on three stadium tracks and one outdoor course, on four bike classes, in single races or a four-round championship.
 
+Play it at **https://championbiker.palasharma.com** (keyboard, gamepad or touch). Pushes to `main` deploy automatically.
+
 Built with [three.js](https://threejs.org) and [Rapier](https://rapier.rs) physics, loaded from a CDN, so there is no build step.
 
 ## Run it
