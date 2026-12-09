@@ -26,6 +26,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { track as trackEvent } from './analytics.js';
 import { makePauseMenu } from './pause.js';
+import { loadScans, trackGroundMaterial, scanMaterial, meanOf } from './ground.js';
 
 await RAPIER.init();
 // track from ?track= (sx1/sx2/sx3 stadium, mx1 outdoor; the old ?venue=mx still works), picked in the menu
@@ -68,13 +69,19 @@ composer.addPass(new OutputPass());
 // ---------- track ----------
 const track = buildTrack(DEF);
 const dirt = makeDirtTextures();
-const trackMesh = new THREE.Mesh(track.geometry, new THREE.MeshStandardMaterial({ vertexColors: true, ...dirt, normalScale: new THREE.Vector2(1.4, 1.4) }));
+// scanned ground: dirt always, sand where the layout has a sand section, grass outdoors (3.3 MB of WebP at most)
+const scans = await loadScans(['dirt', ...(track.samples.some(s => s.surface === 'sand') ? ['sand'] : []), ...(DEF.outdoor ? ['grass'] : [])], renderer)
+  .catch(e => (console.warn('scanned ground not loaded, using the generated dirt', e), null));
+const trackMesh = new THREE.Mesh(track.geometry, scans ? trackGroundMaterial(dirt, scans)
+  : new THREE.MeshStandardMaterial({ vertexColors: true, ...dirt, normalScale: new THREE.Vector2(1.4, 1.4) }));
 trackMesh.receiveShadow = true;
 const blocks = DEF.outdoor ? null : tuffBlocks(track);   // outdoors: stakes and tape instead
 scene.add(trackMesh); if (blocks) scene.add(blocks.mesh);
 if (!DEF.outdoor) {
 const floorDirt = Object.fromEntries(Object.entries(dirt).map(([k, t]) => { const c = t.clone(); c.repeat.set(200 / 9, 100 / 9); c.needsUpdate = true; return [k, c]; }));
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 100), new THREE.MeshStandardMaterial({ color: SURFACES.floor.color, ...floorDirt }));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 100), scans   // same average colour as before, scanned detail in 3 m tiles
+  ? scanMaterial(scans.dirt, { repeat: [200 / 3, 100 / 3], tint: SURFACES.floor.color.clone().multiply(meanOf(dirt.map)) })
+  : new THREE.MeshStandardMaterial({ color: SURFACES.floor.color, ...floorDirt }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
 scene.add(floor);
 }
@@ -100,7 +107,7 @@ for (const b of blocks?.list || []) {   // solid tuff blocks
     .setRotation({ x: 0, y: Math.sin(b.rot / 2), z: 0, w: Math.cos(b.rot / 2) }).setFriction(0.5).setCollisionGroups(GROUPS.blocks));
 }
 
-const venue = DEF.outdoor ? await buildOutdoor(scene, world, RAPIER, track) : await buildVenue(scene, world, RAPIER, track, blocks);
+const venue = DEF.outdoor ? await buildOutdoor(scene, world, RAPIER, track, scans) : await buildVenue(scene, world, RAPIER, track, blocks);
 if (!DAY) {   // night stadiums: bikes and helmets reflect this stadium (floodlights, crowd, roof), not a grey studio
   const pm = new THREE.PMREMGenerator(renderer);
   scene.position.y = -8; scene.updateMatrixWorld(true);   // fromScene shoots from the origin: put it 8 m above the floor

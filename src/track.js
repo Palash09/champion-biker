@@ -209,7 +209,7 @@ export function buildTrack(def) {
 
   // ---- mesh: racing surface + shoulders sloping down into the floor ----
   const cols = LATERAL.length + 2;
-  const pos = new Float32Array(n * cols * 3), col = new Float32Array(n * cols * 3), uv = new Float32Array(n * cols * 2);
+  const pos = new Float32Array(n * cols * 3), col = new Float32Array(n * cols * 3), uv = new Float32Array(n * cols * 2), surf = new Float32Array(n * cols);
   const c = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const s = S[i], nx = s.tz, nz = -s.tx;  // left of travel (body frame: forward +Z, left +X)
@@ -221,6 +221,7 @@ export function buildTrack(def) {
       pos[k] = s.x + nx * l; pos[k + 1] = y ?? heightAt(i, l); pos[k + 2] = s.z + nz * l;
       uv[(i * cols + j) * 2] = (l + 6) / 12; uv[(i * cols + j) * 2 + 1] = s.s / 6;   // texture: 12 m across, repeats every 6 m
       c.copy(SURFACES[s.surface].color);
+      surf[i * cols + j] = s.surface === 'sand' && y === null ? 1 : 0;   // 1: the sand scan (ground.js)
       if (y !== null) c.lerp(SURFACES.floor.color, 0.6);
       c.offsetHSL(0, 0, (Math.sin(i * 12.9898 + j * 78.233) * 43758.5453 % 1) * 0.03);
       col.set([c.r, c.g, c.b], k);
@@ -235,6 +236,7 @@ export function buildTrack(def) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('surf', new THREE.BufferAttribute(surf, 1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
 

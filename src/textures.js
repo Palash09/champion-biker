@@ -70,7 +70,7 @@ export function makeDirtTextures(size = 1024, seed = 7) {
     const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8;
+    t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;   // 8x read 3 big ground textures at grazing angles: a few % of the frame
     t.needsUpdate = true;
     return t;
   };

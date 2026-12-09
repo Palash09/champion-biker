@@ -9,6 +9,7 @@ import { WIDTH } from './track.js';
 import { GROUPS } from './bike.js';
 import { loadMesh, loadFan, shirtColor, instance, yawMatrix, startGate } from './venue.js';
 import { promoBoardTexture } from './stadium.js';
+import { scanMaterial } from './ground.js';
 
 const SUN = new THREE.Vector3(40, 80, 30).normalize();   // main.js keeps the shadow light at this offset from the player
 
@@ -49,7 +50,7 @@ const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const ss = THREE.MathUtils.smoothstep;
 
-export async function buildOutdoor(scene, world, RAPIER, track) {
+export async function buildOutdoor(scene, world, RAPIER, track, scans) {
   const S = track.samples, n = S.length, G = track.def.ground;
 
   // ---- nearest track sample, via a 10 m bucket grid ----
@@ -139,7 +140,9 @@ export async function buildOutdoor(scene, world, RAPIER, track) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
-  const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: grassTexture(), roughness: 0.95 }));
+  const terrain = new THREE.Mesh(geo, scans?.grass   // scanned grass brightness and bumps; the vertex colours keep the green, dry and worn-dirt hues
+    ? scanMaterial(scans.grass, { vertexColors: true, luma: true, tint: new THREE.Color(0.63, 0.63, 0.63) })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, map: grassTexture(), roughness: 0.95 }));
   terrain.receiveShadow = true;
   scene.add(terrain);
   world.createCollider(RAPIER.ColliderDesc.trimesh(pos, idx).setFriction(0.8).setCollisionGroups(GROUPS.ground));

@@ -35,7 +35,11 @@ A gamepad works too: RT/LT for throttle and brake, left stick to steer, right st
 ## Layout
 
 - `src/` game code: physics, AI, tracks, venues, menu, music
-- `assets/` models and audio used by the game
+- `assets/` models, audio, the sky photo (`sky/`) and scanned ground textures (`tex/`) used by the game
 - `tripo/` source models the game assets were made from
 - `tools/` dev server, model processing and AI training scripts
 - `PLAN.md` design plan and progress log
+
+## Credits
+
+Sky and ground scans are CC0 from [Poly Haven](https://polyhaven.com): Kloofendal 48d Partly Cloudy (Pure Sky), Dirt Aerial 02, Sand 01 and Sparse Grass. The textures were converted to WebP.
