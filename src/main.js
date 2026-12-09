@@ -25,6 +25,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { track as trackEvent } from './analytics.js';
+import { makePauseMenu } from './pause.js';
 
 await RAPIER.init();
 // track from ?track= (sx1/sx2/sx3 stadium, mx1 outdoor; the old ?venue=mx still works), picked in the menu
@@ -280,24 +281,24 @@ function updateRoost(dt, inp) {
 const keys = {};
 let camMode = 0;
 addEventListener('keydown', e => {
+  if (paused && pauseMenu.key(e)) return;   // the pause menu owns the keys while it is open
   keys[e.code] = true;
   if (e.code === 'KeyR' && race.phase === 'race') respawn();
   if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
   if (e.code === 'KeyB' && race.phase === 'gate' && !CHAMP) {   // next bike class (reloads with it)
     const u = new URL(location.href); u.searchParams.set('bike', CLASSES[(CLASSES.indexOf(CLASS) + 1) % CLASSES.length]); location.href = u;
   }
-  if (e.code === 'Escape' && paused) setPaused(false);   // Esc toggles, like most games
-  else if (e.code === 'Escape' && !menuOpen && (race.phase === 'gate' || race.phase === 'race')) setPaused(true);
+  if (e.code === 'Escape' && !menuOpen && (race.phase === 'gate' || race.phase === 'race')) setPaused(true);
   else if (e.code === 'Enter' && CHAMP && (race.phase === 'done' || race.phase === 'podium')) {   // next round, or the menu after the last
     scoreRound(); leaving = true; advance(CHAMP); if (CHAMP.done) trackEvent('champ_done', { pos: table(CHAMP).findIndex(r => r.num === me.num) + 1, bike: CLASS }); location.href = CHAMP.done ? location.pathname : roundUrl(CHAMP);
   }
-  else if (e.code === 'Enter') paused ? setPaused(false) : resetRace();
+  else if (e.code === 'Enter') resetRace();
   if (e.code === 'KeyQ' && !menuOpen) location.reload();   // back to the menu (it opens on load)
   if (e.code === 'KeyM') bike.event = { text: audio.toggleMute() ? 'Sound off' : 'Sound on', t: 1 };
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 const touch = makeTouch();
-let gpY = false;
+const gpWas = [];
 function readInput() {
   const k = (...c) => c.some(x => keys[x]) ? 1 : 0;
   const inp = {
@@ -314,10 +315,13 @@ function readInput() {
     inp.brk = Math.max(inp.brk, gp.buttons[6]?.value || 0);
     inp.steer = inp.steer || -Math.sign(gp.axes[0]) * Math.abs(dz(gp.axes[0])) ** 1.6;   // softer near centre
     inp.lean = inp.lean || -dz(gp.axes[3] ?? 0);
-    if (gp.buttons[3]?.pressed && !gpY) camMode = (camMode + 1) % 3;
-    gpY = gp.buttons[3]?.pressed;
-    if (gp.buttons[8]?.pressed && race.phase === 'race') respawn();
-    if (gp.buttons[9]?.pressed) resetRace();
+    const pressed = gp.buttons.map((b, i) => { const was = gpWas[i]; gpWas[i] = b.pressed; return b.pressed && !was; });   // this frame only
+    if (paused) pauseMenu.pad(pressed);
+    else {
+      if (pressed[3]) camMode = (camMode + 1) % 3;
+      if (pressed[8] && race.phase === 'race') respawn();
+      if (pressed[9] && !menuOpen && (race.phase === 'gate' || race.phase === 'race')) setPaused(true);
+    }
   }
   return inp;
 }
@@ -391,9 +395,16 @@ function updateCamera(dt) {
 
 // ---------- pause: the race freezes, the camera cuts between riders and wide stadium shots ----------
 let paused = false;
-const pauseEl = document.getElementById('pause'), pauseCam = { shot: -1, t: 0 };
+const pauseCam = { shot: -1, t: 0 };
+const pauseMenu = makePauseMenu({ audio, onResume: () => setPaused(false), onRestart: () => { setPaused(false); resetRace(); }, onMenu: () => location.reload() });
+function pauseStatus() {
+  const where = (CHAMP ? `Championship · Round ${CHAMP.round + 1} of ${ROUNDS.length} · ` : '') + DEF.name;
+  if (race.phase !== 'race') return where + ' · at the gate';
+  return `${where} · Lap ${Math.min(me.laps + 1, LAPS)} of ${LAPS} · P${standings(racers).indexOf(me) + 1}`;
+}
 function setPaused(on) {
-  paused = on; pauseEl.style.display = on ? 'flex' : 'none'; document.body.classList.toggle('paused', on);
+  paused = on; document.body.classList.toggle('paused', on);
+  if (on) { for (const k in keys) keys[k] = false; pauseMenu.open(pauseStatus()); } else pauseMenu.close();   // no key stays held across the pause
   pauseCam.shot = -1; pauseCam.t = 0;
   audio.paused = on; if (audio.ctx) on ? audio.ctx.suspend() : audio.ctx.resume();
   if (!on) acc = 0;
