@@ -31,6 +31,7 @@ await RAPIER.init();
 const Q = new URLSearchParams(location.search);
 const DEF = TRACKS[Q.get('track')] || (Q.get('venue') === 'mx' ? MX1 : SX1);
 const AUTO = Q.has('demo');   // demo/video capture: the player's bike rides itself
+const AUTO_RESET = 5;   // seconds the player can be stuck (down, or throttling without moving) before the bike is reset for them
 const CHAMP = (c => c && !c.done && Q.has('go') && ROUNDS[c.round] === DEF.key ? c : null)(Q.has('champ') && loadChamp());   // a championship round
 
 // ---------- renderer / scene ----------
@@ -38,8 +39,12 @@ if (!document.createElement('canvas').getContext('webgl2')) {   // no 3D: say so
   document.body.className = ''; document.body.innerHTML = '<p style="font: 500 18px Barlow, sans-serif; color: #ececf0; background: #0e0e10; position: fixed; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; padding: 32px">Champion Biker needs WebGL 2, which this browser has turned off or does not support.<br>Try a current Chrome, Edge, Firefox or Safari, with hardware acceleration on.</p>';
   throw new Error('WebGL 2 unavailable');
 }
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // 1.5 looks as sharp with MSAA and draws 44% fewer pixels than 2 on Retina
+// no MSAA on the canvas: the scene is drawn into the composer's buffers, so canvas MSAA only cost a full-screen resolve
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+// GPU fill rate is the bottleneck: draw at most ~2.2M pixels (a 1080p screen), scaled further by auto quality
+const quality = { level: 0, ms: 0, n: 0, scale: 1 };
+const pixelRatio = () => Math.min(devicePixelRatio, 1.5, Math.max(1, Math.sqrt(2.2e6 / (innerWidth * innerHeight)))) * quality.scale;
+renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -50,8 +55,12 @@ const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 90
 const DAY = DEF.outdoor || DEF.stadium === 'speedway';
 const sun = DAY ? setupDayLighting(scene, renderer) : setupNightLighting(scene, renderer, DEF.stadium);   // sun, or the key light from the roof rigs
 const composer = new EffectComposer(renderer);
+const msaa = n => { for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = n; t.dispose(); } };
+msaa(2);   // MSAA where the scene is actually drawn; 4x cost almost half the frame on night tracks (bloom blends into it)
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), DAY ? 0.15 : 0.55, 0.5, 0.9);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.5, 0.9);
+const bloomSize = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => bloomSize(w / 2, h / 2);   // glow is blurry anyway: half the pixels
+bloom.enabled = !DAY;   // daylight bloom was barely visible and cost about a quarter of the frame
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -110,7 +119,7 @@ function respawn(i = track.safeBefore(track.nearest(...xz(), hint).i), r = me) {
     const j = track.safeBefore((i - back + n) % n), s = S[j], x = s.x + s.tz * l, z = s.z - s.tx * l;
     if (racers.every(o => o === r || Math.hypot(o.bike.body.translation().x - x, o.bike.body.translation().z - z) > 3)) { at = j; lat = l; break search; }
   }
-  r.place(at, lat);
+  r.place(at, lat); r.stuck = 0;
   r.bike.ghost(2);   // passes through other bikes for a moment in case someone arrives right then
   if (r === me) hint = at;
   r.vis?.rider?.remount();
@@ -453,6 +462,11 @@ function tick(inp) {
       if (r.bike.needsRespawn || r.stuck > 2.5) { r.stuck = 0; respawn(track.safeBefore(r.hint), r); }
       // stay a ghost until clear of everyone, so two bikes never pop apart
       if (r.bike.ghostT > 0 && r.bike.ghostT < 0.1 && racers.some(o => o !== r && Math.hypot(o.bike.body.translation().x - r.bike.body.translation().x, o.bike.body.translation().z - r.bike.body.translation().z) < 2)) r.bike.ghostT = 0.5;
+    } else if (race.phase === 'race') {   // the player: down or not moving for 5 s without pressing R, reset for them
+      r.stuck = r.bike.needsRespawn || (Math.abs(r.bike.speed) < 0.8 && r.bike.crash <= 0 && (r.lastInput?.thr > 0.1 || r.off)) ? r.stuck + dt : 0;   // waiting on purpose doesn't count
+      const left = Math.ceil(AUTO_RESET - r.stuck);
+      if (r.stuck >= AUTO_RESET) { respawn(); bike.event = null; }
+      else if (r.stuck > 2 || r.bike.needsRespawn) bike.event = { text: `Press R to reset · auto in ${left}`, t: 0.5 };   // replaces the bike's own "Press R" line
     }
   }
   hint = me.hint;
@@ -582,22 +596,22 @@ function updateHud(now, dt) {
 
 const minimap = makeMinimap(document.getElementById('minimap'), track);
 resetRace();
-// auto quality: if a race averages under ~45 fps for 3 s, step down once (pixel ratio 1), then again (no bloom, no shadows)
-const quality = { level: 0, ms: 0, n: 0 };
+// auto quality: while a race averages under ~50 fps over 2 s, step down: no MSAA, fewer pixels, no bloom, fewer pixels, no shadows, fewest pixels
+const STEPS = [() => msaa(0), () => quality.scale = 0.85, () => bloom.enabled = false, () => quality.scale = 0.7, () => sun.castShadow = false, () => quality.scale = 0.55];
+const applyPixelRatio = () => { renderer.setPixelRatio(pixelRatio()); composer.setPixelRatio(pixelRatio()); };
 function autoQuality(ms) {
-  if (quality.level >= 2 || ms > 250 || document.hidden || (race.phase !== 'gate' && race.phase !== 'race')) return;   // skip tab-switch gaps and menus
+  if (quality.level >= STEPS.length || ms > 250 || document.hidden || (race.phase !== 'gate' && race.phase !== 'race')) return;   // skip tab-switch gaps and menus
   quality.ms += ms; quality.n++;
-  if (quality.ms < 3000) return;
+  if (quality.ms < 2000) return;
   const avg = quality.ms / quality.n; quality.ms = quality.n = 0;
-  if (avg < 22) return;
-  if (++quality.level === 1 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); composer.setPixelRatio(1); }
-  else { quality.level = 2; bloom.enabled = false; sun.castShadow = false; }
+  if (avg < 21) return;
+  STEPS[quality.level++](); applyPixelRatio();
   console.info(`quality step ${quality.level} (avg ${avg.toFixed(1)} ms)`);
 }
 let acc = 0, last = performance.now(), screenT = 0, intro = null;
 renderer.setAnimationLoop(now => {
   if (!paused) autoQuality(now - last);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;   // down to 10 fps the race keeps real time instead of going slow-motion
   const inp = readInput();
   if (paused || race.phase === 'train') { updatePauseCamera(dt); composer.render(); return; }
   acc += dt;
@@ -625,7 +639,7 @@ renderer.setAnimationLoop(now => {
   }
   composer.render();
 });
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); applyPixelRatio(); });
 // debugging / test hook: run the physics for `sec` seconds with a fixed input (or a function of state)
 function sim(sec, input, every = 0.5, autoReset = true) {
   let stuck = 0;   // play is R-only; tests reset themselves
@@ -707,4 +721,4 @@ if (menuOpen) {
   document.body.classList.remove('intro');
   const u = new URL(location.href); u.searchParams.delete('go'); history.replaceState(null, '', u);   // Q / reload opens the menu again
 }
-window.game = { camera, followSun, groundAt, audio, mic, rider, racers, race, bike, track, world, lap, sim, respawn, resetRace, dropGate: () => dropGate(race.clock * 1000), scene, trackMesh, sun, renderer };
+window.game = { camera, followSun, groundAt, audio, mic, rider, racers, race, bike, track, world, lap, sim, respawn, resetRace, dropGate: () => dropGate(race.clock * 1000), scene, trackMesh, sun, renderer, composer, bloom };
