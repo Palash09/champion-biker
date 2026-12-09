@@ -109,16 +109,17 @@ export function openMenu({ track, cls, onStart, music, audio }) {
       <div class="m-set" id="m-set" hidden>
         <label>Music<input type="range" id="m-vmusic" min="0" max="1" step="0.05"></label>
         <label>Sound<input type="range" id="m-vsound" min="0" max="1" step="0.05"></label>
-        <div class="m-row"><span>AI riders</span><div class="m-seg" id="m-diff"></div></div>
+        <div class="m-row"><span>AI riders</span><div class="m-seg" id="m-diff" role="radiogroup" aria-label="AI riders"></div></div>
       </div>
     </header>
+    <div class="m-live" id="m-live" aria-live="polite"></div>
     <section class="m-step m-modes" data-s="mode">
       <div class="m-head"><h1>Choose a mode</h1><p>A single main event, or a four-round series for the title</p></div>
-      <div class="m-grid m-modegrid" id="m-modes"></div>
+      <div class="m-grid m-modegrid" id="m-modes" role="radiogroup" aria-label="Mode"></div>
     </section>
     <section class="m-step m-tracks" data-s="track">
       <div class="m-head"><h1>Choose a track</h1><p>Three stadium layouts and one outdoor course</p></div>
-      <div class="m-grid" id="m-tracks"></div>
+      <div class="m-grid" id="m-tracks" role="radiogroup" aria-label="Track"></div>
     </section>
     <section class="m-step m-bikes" data-s="bike">
       <div class="m-info">
@@ -133,7 +134,7 @@ export function openMenu({ track, cls, onStart, music, audio }) {
         <canvas id="m-room"></canvas>
         <button class="m-arrow l" id="m-prev" aria-label="Previous bike"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
         <button class="m-arrow r" id="m-next" aria-label="Next bike"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-        <div class="m-dots" id="m-dots"></div>
+        <div class="m-dots" id="m-dots" role="radiogroup" aria-label="Bike"></div>
       </div>
     </section>
     <footer class="m-bar">
@@ -151,8 +152,9 @@ export function openMenu({ track, cls, onStart, music, audio }) {
   $('#m-vsound').oninput = e => { const v = +e.target.value; audio?.setVolume ? audio.setVolume(v) : (SETTINGS.sound = v); save(); };
   for (const [k, d] of Object.entries(DIFFICULTY)) {
     const b = document.createElement('button'); b.textContent = d.label; b.dataset.k = k;
-    b.onclick = () => { SETTINGS.diff = k; save(); $('#m-diff').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.k === k)); };
-    b.classList.toggle('on', k === SETTINGS.diff); $('#m-diff').appendChild(b);
+    const mark = () => $('#m-diff').querySelectorAll('button').forEach(x => { x.classList.toggle('on', x.dataset.k === SETTINGS.diff); x.setAttribute('aria-checked', x.dataset.k === SETTINGS.diff); });
+    b.setAttribute('role', 'radio'); b.onclick = () => { SETTINGS.diff = k; save(); mark(); };
+    $('#m-diff').appendChild(b); mark();
   }
 
   // mode cards
@@ -168,7 +170,7 @@ export function openMenu({ track, cls, onStart, music, audio }) {
   }
   for (const k of modes) {
     const m = MODE[k], b = document.createElement('button');
-    b.className = 'm-card m-mode'; b.dataset.m = k;
+    b.className = 'm-card m-mode'; b.dataset.m = k; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', m.t);
     b.innerHTML = `<div class="m-fig"><b>${m.fig}</b><span>${m.unit}</span></div><div class="m-cap"><b>${m.t}</b></div><p>${m.p}</p>`;
     b.onclick = () => { mode = k; render(); };
     b.ondblclick = next;
@@ -179,7 +181,7 @@ export function openMenu({ track, cls, onStart, music, audio }) {
   // track cards
   for (const key of trackKeys) {
     const def = TRACKS[key], b = document.createElement('button');
-    b.className = 'm-card'; b.dataset.k = key;
+    b.className = 'm-card'; b.dataset.k = key; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', def.name);
     b.innerHTML = `<div class="m-map"></div><div class="m-cap"><b>${def.name}</b><span>${def.outdoor ? 'Outdoor' : 'Stadium'} · ${lengthOf(def)} m</span></div><p>${def.blurb}</p>`;
     b.querySelector('.m-map').appendChild(preview(def));
     b.onclick = () => { tSel = key; render(); };
@@ -188,17 +190,27 @@ export function openMenu({ track, cls, onStart, music, audio }) {
   }
   // step 2: bike tabs + stats (relative to the 450F)
   const ref = BIKE_SPECS.mx450, pw = s => s.power / s.mass;
-  CLASSES.forEach((k, i) => { const d = document.createElement('button'); d.textContent = BIKE_SPECS[k].name; d.onclick = () => { bSel = i; render(); }; $('#m-dots').appendChild(d); });
+  CLASSES.forEach((k, i) => { const d = document.createElement('button'); d.textContent = BIKE_SPECS[k].name; d.setAttribute('role', 'radio'); d.onclick = () => { bSel = i; render(); }; $('#m-dots').appendChild(d); });
   $('#m-prev').onclick = () => { bSel = (bSel + CLASSES.length - 1) % CLASSES.length; render(); };
   $('#m-next').onclick = () => { bSel = (bSel + 1) % CLASSES.length; render(); };
 
+  let lastSaid = null;
   function render() {
     const st = steps(), cur = st[step], last = step === st.length - 1;
     el.dataset.step = cur;
     $('#m-steps').innerHTML = st.map((n, k) => `<li class="${k === step ? 'on' : ''}"><span>${k + 1}</span>${n[0].toUpperCase() + n.slice(1)}</li>`).join('');
-    el.querySelectorAll('.m-mode').forEach(c => c.classList.toggle('on', c.dataset.m === mode));
-    el.querySelectorAll('#m-tracks .m-card').forEach(c => c.classList.toggle('on', c.dataset.k === tSel));
-    el.querySelectorAll('#m-dots button').forEach((d, i) => d.classList.toggle('on', i === bSel));
+    const pick = (sel, on) => el.querySelectorAll(sel).forEach((c, i) => { c.classList.toggle('on', on(c, i)); c.setAttribute('aria-checked', on(c, i)); });
+    pick('.m-mode', c => c.dataset.m === mode);
+    pick('#m-tracks .m-card', c => c.dataset.k === tSel);
+    pick('#m-dots button', (d, i) => i === bSel);
+    // screen readers: say the new choice (or the new step) when it changes, the highlight alone is silent
+    const chosen = cur === 'mode' ? MODE[mode].t : cur === 'track' ? name(tSel) : BIKE_SPECS[CLASSES[bSel]].name;
+    const said = `${cur}:${chosen}`;
+    if (said !== lastSaid) {
+      $('#m-live').textContent = lastSaid?.startsWith(cur + ':') ? `${chosen}, selected`
+        : `Step ${step + 1} of ${st.length}: choose a ${cur}. ${chosen}, selected`;
+      lastSaid = said;
+    }
     const s = BIKE_SPECS[CLASSES[bSel]];
     $('#m-cc').textContent = s.name.match(/\d+/)[0];
     $('#m-bname').textContent = s.name;
