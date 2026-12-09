@@ -182,22 +182,46 @@ const [bikeGltf, riderGltf] = await Promise.all([
 }
 // Team colour: coloured parts of the texture (the stock orange plastics, jersey, pants) take the team hue at the same
 // brightness; light neutral parts (helmet, white panels) get a softer wash of it. Greys and blacks stay as they are.
+// Finish, per pixel from the same colour: bodywork plastics glossy with a clear coat, mid greys metal (frame, engine,
+// fork), near-black matte (seat, grips, tyres); wheels metal except the tyre; the rider's helmet glossy (top of the model).
 function teamColour(root, hex) {
-  if (hex == null) return;
-  const c = new THREE.Color(hex), team = c.clone().multiplyScalar(1 / Math.max(c.r, c.g, c.b));
+  const c = new THREE.Color(hex ?? 0xff6a00), team = hex == null ? new THREE.Color(-1, -1, -1) : c.clone().multiplyScalar(1 / Math.max(c.r, c.g, c.b));   // no team: stock colours
   root.traverse(o => {
-    if (!o.isMesh) return;
-    o.material = o.material.clone();
+    if (!o.isMesh || o.userData.finish) return;
+    const part = o.isSkinnedMesh ? 3 : /wheel/i.test(o.name) ? 2 : 1;
+    const src = o.material;
+    if (part === 1) {   // shortcut: copies only standard properties, fine for these untextured-extras Tripo materials
+      o.material = new THREE.MeshPhysicalMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(o.material, src);
+      o.material.clearcoat = 1; o.material.clearcoatRoughness = 0.12;
+      o.material.defines = { STANDARD: '', PHYSICAL: '' };
+    } else o.material = src.clone();
+    o.material.defines.FINISH = part; o.userData.finish = true;
     o.material.onBeforeCompile = sh => {
       sh.uniforms.team = { value: team };
-      sh.fragmentShader = 'uniform vec3 team;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        { vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
-          float sat = (mx - mn) / max(mx, 1e-4), w = smoothstep(0.3, 0.55, sat);
-          c = mix(c, team * mx, w);
+      sh.vertexShader = 'varying float vBindY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBindY = position.y;');
+      sh.fragmentShader = 'uniform vec3 team;\nvarying float vBindY;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 c0 = diffuseColor.rgb; float mx = max(c0.r, max(c0.g, c0.b)), mn = min(c0.r, min(c0.g, c0.b));
+        float sat = (mx - mn) / max(mx, 1e-4), w = smoothstep(0.3, 0.55, sat);
+        if (team.r >= 0.0) { vec3 c = mix(c0, team * mx, w);
           c = mix(c, c * mix(vec3(1.0), team, 0.55), (1.0 - w) * smoothstep(0.25, 0.6, mx));
-          diffuseColor.rgb = c; }`);
+          diffuseColor.rgb = c; }
+        float dark = smoothstep(0.12, 0.04, mx);   // linear: near-black rubber, seat, grips
+        float plastic = FINISH == 1 ? max(w, smoothstep(0.35, 0.6, mx)) * (1.0 - dark) : 0.0;
+        float metal = FINISH == 3 ? 0.0 : FINISH == 2 ? 1.0 - dark : (1.0 - plastic) * (1.0 - dark);`)
+        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        #if FINISH != 3
+          roughnessFactor = metal * 0.38 + plastic * 0.32 + dark * 0.85;
+          metalnessFactor = metal * 0.85;
+        #else
+          float fabric = max(w, smoothstep(0.35, 0.6, mx));   // jersey, pants, gloves: cloth, not vinyl; boots and armour keep the model's map
+          roughnessFactor = mix(max(roughnessFactor, mix(roughnessFactor, 0.82, fabric)), 0.24, smoothstep(0.85, 0.87, vBindY));   // helmet shell
+        #endif`)
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= plastic;
+        #endif`);
     };
-    o.material.customProgramCacheKey = () => 'team';
+    o.material.customProgramCacheKey = () => 'team-finish';
   });
 }
 function riderClone(team) {
