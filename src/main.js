@@ -16,7 +16,7 @@ import { GameAudio, Announcer } from './audio.js';
 import { Racer, ROSTER, LAPS, GATE_I, SPEEDS, gateSlot, standings, OFF_LIMIT } from './race.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { buildVenue, setupNightLighting } from './venue.js';
-import { buildOutdoor, setupDayLighting } from './outdoor.js';
+import { buildOutdoor, setupDayLighting, skyLight } from './outdoor.js';
 import { makeMinimap } from './minimap.js';
 import { makeSpeedo } from './speedo.js';
 import { makeTouch } from './touch.js';
@@ -101,6 +101,13 @@ for (const b of blocks?.list || []) {   // solid tuff blocks
 }
 
 const venue = DEF.outdoor ? await buildOutdoor(scene, world, RAPIER, track) : await buildVenue(scene, world, RAPIER, track, blocks);
+if (!DAY) {   // night stadiums: bikes and helmets reflect this stadium (floodlights, crowd, roof), not a grey studio
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.position.y = -8; scene.updateMatrixWorld(true);   // fromScene shoots from the origin: put it 8 m above the floor
+  const env = pm.fromScene(scene, 0.02, 0.5, 700).texture;
+  scene.position.y = 0; scene.updateMatrixWorld(true); pm.dispose();
+  scene.environment = env; scene.environmentIntensity = 0.45;   // the real stadium is darker than the studio it replaces
+}
 const audio = new GameAudio();
 const mic = new Announcer(audio, Object.keys(CLIPS));
 // race class from ?bike= (B at the gate cycles it); every bike in the race shares the spec (the model sets the wheels)
@@ -732,4 +739,4 @@ if (menuOpen) {
   document.body.classList.remove('intro');
   const u = new URL(location.href); u.searchParams.delete('go'); history.replaceState(null, '', u);   // Q / reload opens the menu again
 }
-window.game = { camera, followSun, groundAt, audio, mic, rider, racers, race, bike, track, world, lap, sim, respawn, resetRace, dropGate: () => dropGate(race.clock * 1000), scene, trackMesh, sun, renderer, composer, bloom };
+window.game = { camera, followSun, groundAt, audio, mic, rider, racers, race, bike, track, world, lap, sim, respawn, resetRace, dropGate: () => dropGate(race.clock * 1000), scene, trackMesh, sun, renderer, composer, bloom, skyLight };

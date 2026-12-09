@@ -3,6 +3,7 @@
 // Tripo props can replace the trees, rocks and paddock pieces later the same way the stadium props were added.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WIDTH } from './track.js';
 import { GROUPS } from './bike.js';
@@ -19,14 +20,29 @@ export function setupDayLighting(scene, renderer) {
   scene.add(sky);
   scene.fog = new THREE.Fog(0xc4d3e2, 260, 880);
   scene.environmentIntensity = 0.35;
-  scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x3d4a22, 0.6));
+  const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x3d4a22, 0.6); scene.add(hemi);
   const key = new THREE.DirectionalLight(0xffeccc, 3.6);
   key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03;
   Object.assign(key.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, far: 260 });
   scene.add(key, key.target);
   renderer.toneMappingExposure = 0.6;
+  // a photographed sky (CC0, Poly Haven "Kloofendal 48d Partly Cloudy") replaces the drawn one when it arrives: it lights
+  // the scene and is what bikes and helmets reflect. Its sun sits 3 degrees from SUN, so shadows already match it.
+  new RGBELoader().loadAsync('assets/sky/outdoor_2k.hdr').then(hdr => {
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(hdr).texture; pm.dispose();
+    scene.background = hdr; scene.remove(sky);
+    scene.fog.color.setRGB(0.42, 0.453, 0.547, THREE.LinearSRGBColorSpace);   // the photo's horizon, so distant hills fade into it
+    Object.assign(SKY_LIGHT, { env: scene, hemi, key });
+    tuneSky();
+  }).catch(e => console.warn('sky photo not loaded, keeping the drawn sky', e));
   return key;
 }
+
+// light balance once the photo sky is in: it brings its own ambient light and sun glint, so the fill lights step back
+const SKY_LIGHT = { envI: 0.6, hemiI: 0.15, keyI: 3.2 };
+function tuneSky() { const L = SKY_LIGHT; if (!L.env) return; L.env.environmentIntensity = L.envI; L.hemi.intensity = L.hemiI; L.key.intensity = L.keyI; }
+export const skyLight = Object.assign(v => { Object.assign(SKY_LIGHT, v); tuneSky(); }, { values: SKY_LIGHT });   // tuning hook
 
 // small deterministic noise helpers
 const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
