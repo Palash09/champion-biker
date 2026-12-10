@@ -571,7 +571,7 @@ function showResults() {
     results.querySelector('.card').innerHTML = `<h2>TIME TRIAL — ${DEF.name.toUpperCase()} · ${spec.name}</h2>
       <div class="champ" style="margin:0;padding:0;border:0"><h3>${race.timeUp ? "Time's up: the clock beat you" : t ? `${fmt(t)}${m ? ' · ' + m : ''}` : 'Course cut: not timed'}</h3></div>
       <table>${MEDALS.map(([n, x]) => `<tr class="${n === m ? 'me' : ''}"><td>${n}</td><td>${fmt(x)}</td><td>${lap.best && lap.best <= x ? 'won' : ''}</td></tr>`).join('')}</table>
-      <div class="hint">Your best ${fmt(lap.best)}${bm ? ' · ' + bm : ''} · Enter: try again</div>`;
+      <div class="hint">Your best ${fmt(lap.best)}${bm ? ' · ' + bm : ''}<br>Enter: try again · Q: main menu</div>`;
     results.style.display = 'flex';
     return;
   }
