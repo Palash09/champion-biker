@@ -26,7 +26,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { track as trackEvent } from './analytics.js';
 import { makePauseMenu } from './pause.js';
-import { ttBestKey } from './settings.js';
+import { medals, medalFor, bestKey } from './trial.js';
 import { loadScans, trackGroundMaterial, scanMaterial, meanOf } from './ground.js';
 
 await RAPIER.init();
@@ -35,7 +35,7 @@ const Q = new URLSearchParams(location.search);
 const DEF = TRACKS[Q.get('track')] || (Q.get('venue') === 'mx' ? MX1 : SX1);
 const AUTO = Q.has('demo');   // demo/video capture: the player's bike rides itself
 const AUTO_RESET = 5;   // seconds the player can be stuck (down, or throttling without moving) before the bike is reset for them
-const TT = Q.has('tt');   // time trial: the player alone, endless laps, best lap per track and bike
+const TT = Q.has('tt');   // time trial: the player alone, one lap before the clock runs out (src/trial.js)
 const CHAMP = (c => c && !c.done && Q.has('go') && ROUNDS[c.round] === DEF.key ? c : null)(Q.has('champ') && loadChamp());   // a championship round
 
 // ---------- renderer / scene ----------
@@ -367,8 +367,9 @@ function readInput() {
 }
 
 // ---------- personal best lap (kept across races) ----------
-const BEST = TT ? ttBestKey(DEF.key, CLASS) : 'dirtBest_' + DEF.key;   // best lap per track (fresh key: the Classic and outdoor layouts changed)
-const lap = { best: +localStorage[BEST] || 0, n: 0, prev: 0 };
+const MEDALS = TT && medals(DEF.key), CUTOFF = TT && MEDALS[2][1];   // time trial: medal times, the clock runs to bronze
+const BEST = TT ? bestKey(DEF.key, CLASS) : 'dirtBest_' + DEF.key;   // best lap per track (fresh key: the Classic and outdoor layouts changed)
+const lap = { best: +localStorage[BEST] || 0 };
 
 // ---------- race: gate → race → results → podium ----------
 const gate = venue.gate;
@@ -380,9 +381,9 @@ function resetRace() {
     Object.assign(r, { sector: 0, laps: 0, valid: false, racing: false, finished: false, finishTime: 0, lastLap: 0, bestLap: 0, stuck: 0, off: null, sendBack: undefined });
     r.vis.rider.remount();
   });
-  hint = me.hint; lap.prev = 0;
+  hint = me.hint;
   gate.setUp(true); race.gateFall = 0;
-  Object.assign(race, { phase: 'gate', clock: 0, t: 0, dropAt: COUNT_FROM + 3, holeshot: null, shown: '' });
+  Object.assign(race, { endE: null, timeUp: false, phase: 'gate', clock: 0, t: 0, dropAt: COUNT_FROM + 3, holeshot: null, shown: '' });
   race.slots = racers.map(r => { const p = r.bike.body.translation(); return [p.x, p.z]; });
   results.style.display = 'none'; podium.hide();
   mic.stop(); mic.say(LINES.gate(), true);
@@ -440,7 +441,7 @@ const pauseMenu = makePauseMenu({ audio, onResume: () => setPaused(false), onRes
 function pauseStatus() {
   const where = (CHAMP ? `Championship · Round ${CHAMP.round + 1} of ${ROUNDS.length} · ` : '') + DEF.name;
   if (race.phase !== 'race') return where + ' · at the gate';
-  if (TT) return `Time trial · ${DEF.name} · Lap ${me.laps + 1} · Best ${fmt(lap.best)}`;
+  if (TT) return `Time trial · ${DEF.name} · ${fmt(Math.max(0, CUTOFF - ttElapsed()))} left`;
   return `${where} · Lap ${Math.min(me.laps + 1, LAPS)} of ${LAPS} · P${standings(racers).indexOf(me) + 1}`;
 }
 function setPaused(on) {
@@ -522,13 +523,9 @@ function tick(inp) {
     }
   }
   hint = me.hint;
-  if (TT && me.laps !== lap.n) {   // time trial: call each lap against the best so far
-    lap.n = me.laps;
-    if (me.laps && me.lastLap && me.lastLap !== lap.prev) {
-      lap.prev = me.lastLap; const d = me.lastLap - lap.best;
-      bike.event = { text: !lap.best || d < 0 ? `NEW BEST ${fmt(me.lastLap)}${lap.best ? ` · -${(-d / 1000).toFixed(2)}s` : ''}` : `LAP ${fmt(me.lastLap)} · +${(d / 1000).toFixed(2)}s`, t: 3 };
-      if (!lap.best || d < 0) audio.ctx && audio.cheer(0.6);
-    } else if (me.laps) bike.event = { text: 'LAP NOT TIMED: course cut', t: 2.5 };
+  if (TT && race.phase === 'race' && !me.finished && ttElapsed() > CUTOFF) {   // the clock ran out before the line
+    race.phase = 'done'; race.doneAt = performance.now(); race.timeUp = true; race.endE = CUTOFF;
+    bike.event = { text: "TIME'S UP", t: 3 };
   }
   if (me.valid && me.lastLap && (!lap.best || me.lastLap < lap.best)) { lap.best = me.lastLap; localStorage[BEST] = lap.best; }
   return near;
@@ -541,7 +538,17 @@ const hud = document.getElementById('hud'), speedo = makeSpeedo(document.getElem
 const board = document.getElementById('board'), results = document.getElementById('results');
 const fmt = t => t ? (t / 1000).toFixed(2) + 's' : '--';
 const label = r => r === me ? 'YOU' : `#${r.num} ${r.name}`;
+const ttElapsed = () => race.endE ?? race.clock * 1000 - race.start;   // time trial: ms since the gate dropped, frozen at the end
 function finishRace() {
+  if (TT) {   // one lap done: the time against the medals (a lap with a cut has no time)
+    if (race.timeUp) return;   // crossed the line after the clock ran out
+    const t = me.lastLap, m = medalFor(t, MEDALS);
+    race.phase = 'done'; race.doneAt = performance.now(); race.endE = me.finishTime;
+    bike.event = { text: !t ? 'COURSE CUT: not timed' : `${m ? m.toUpperCase() + ' · ' : ''}${fmt(t)}${lap.best && t < lap.best ? ' · NEW BEST' : ''}`, t: 3 };
+    if (m) audio.ctx && audio.cheer(m === 'Gold' ? 1 : 0.6);
+    if (!AUTO) trackEvent('finish', ev());
+    return;
+  }
   bike.event = { text: `FINISHED P${standings(racers).indexOf(me) + 1}`, t: 3 };
   race.phase = 'done'; race.doneAt = performance.now();
   audio.ctx && audio.cheer(1);
@@ -559,6 +566,15 @@ function champTable() {
 }
 function showResults() {
   if (leaving) return;
+  if (TT) {
+    const t = race.timeUp ? 0 : me.lastLap, m = medalFor(t, MEDALS), bm = medalFor(lap.best, MEDALS);
+    results.querySelector('.card').innerHTML = `<h2>TIME TRIAL — ${DEF.name.toUpperCase()} · ${spec.name}</h2>
+      <div class="champ" style="margin:0;padding:0;border:0"><h3>${race.timeUp ? "Time's up: the clock beat you" : t ? `${fmt(t)}${m ? ' · ' + m : ''}` : 'Course cut: not timed'}</h3></div>
+      <table>${MEDALS.map(([n, x]) => `<tr class="${n === m ? 'me' : ''}"><td>${n}</td><td>${fmt(x)}</td><td>${lap.best && lap.best <= x ? 'won' : ''}</td></tr>`).join('')}</table>
+      <div class="hint">Your best ${fmt(lap.best)}${bm ? ' · ' + bm : ''} · Enter: try again</div>`;
+    results.style.display = 'flex';
+    return;
+  }
   scoreRound();
   const order = standings(racers), leader = order[0];
   results.querySelector('.card').innerHTML = `<h2>RESULTS — ${CHAMP ? `ROUND ${CHAMP.round + 1} · ` : ''}${DEF.name.toUpperCase()}</h2><table>${order.map((r, k) =>
@@ -645,8 +661,11 @@ function makePodium() {
 function updateHud(now, dt) {
   const order = standings(racers), p = order.indexOf(me) + 1;
   const lapNo = Math.min(LAPS, me.laps + 1);
-  if (TT) hud.innerHTML = race.phase === 'gate' ? `<div id="pos">GATE</div>Time trial · ${spec.name}<br>Best ${fmt(lap.best)}<br><small>B: change bike</small>`
-    : `<div id="pos">${fmt(race.clock * 1000 - me.lapStart)}</div>Lap ${me.laps + 1}<br>Last ${fmt(me.lastLap)}<br>Best ${fmt(lap.best)}`;
+  if (TT) {   // the clock counts down to bronze; underneath, the best medal still in reach
+    const e = ttElapsed(), left = Math.max(0, CUTOFF - e), next = MEDALS.find(([, x]) => e < x);
+    hud.innerHTML = race.phase === 'gate' ? `<div id="pos">GATE</div>Time trial · ${spec.name} · 1 lap<br>Beat ${fmt(CUTOFF)} · Gold ${fmt(MEDALS[0][1])}<br>Best ${fmt(lap.best)}<br><small>B: change bike</small>`
+      : `<div id="pos"${left < 10000 && race.phase === 'race' ? ' style="color:#ff5a3c"' : ''}>${(left / 1000).toFixed(2)}s</div>Time ${fmt(e)}<br>${race.phase === 'race' && next ? `${next[0]} at ${fmt(next[1])}` : ''}<br>Best ${fmt(lap.best)}`;
+  }
   else hud.innerHTML = race.phase === 'gate' ? `<div id="pos">GATE</div>${CHAMP ? `Round ${CHAMP.round + 1} of ${ROUNDS.length} · ` : ''}${spec.name} · ${LAPS} lap${LAPS > 1 ? "s" : ""} · ${racers.length} riders${CHAMP ? '' : '<br><small>B: change bike</small>'}`
     : `<div id="pos">P${p}<span style="font-size:20px">/${racers.length}</span></div>Lap ${me.finished ? LAPS : lapNo}/${LAPS}<br>Time ${fmt(me.finished ? me.finishTime : race.clock * 1000 - race.start)}<br>Last ${fmt(me.lastLap)}<br>Best ${fmt(lap.best)}`;
   board.innerHTML = TT ? '' : order.map((r, k) => `<div class="${r === me ? 'me' : ''}">${k + 1}. ${label(r)}${r.finished ? ' 🏁' : ''}</div>`).join('');
@@ -685,7 +704,7 @@ renderer.setAnimationLoop(now => {
   updateRoost(dt, inp);
   venue.update(dt);
   if (race.phase === 'done' && now - race.doneAt > 2500) { showResults(); }
-  if (race.phase === 'done' && now - race.doneAt > 6000) { race.phase = 'podium'; podium.show(standings(racers)); }
+  if (!TT && race.phase === 'done' && now - race.doneAt > 6000) { race.phase = 'podium'; podium.show(standings(racers)); }
   if (race.phase === 'podium') { podium.update(dt); if ((race.resT = (race.resT || 0) + dt) > 0.5) { race.resT = 0; showResults(); } }
   updateCamera(dt);
   intro?.update(dt);
@@ -697,7 +716,7 @@ renderer.setAnimationLoop(now => {
   minimap.draw(racers, me); document.body.classList.toggle('podium', race.phase === 'podium');
   if ((screenT -= dt) <= 0) {
     screenT = 0.5;
-    venue.updateScreens(TT ? ['TIME TRIAL', `LAP ${me.laps + 1}`, `BEST ${fmt(lap.best)}`] : race.phase === 'gate' ? ['GATE DROP', `${LAPS} LAP MAIN`, `${racers.length} RIDERS`] : order.slice(0, 3).map((r, k) => `P${k + 1}  ${r === me ? 'YOU' : '#' + r.num + ' ' + r.name.toUpperCase()}`));
+    venue.updateScreens(TT ? ['TIME TRIAL', `GOLD ${fmt(MEDALS[0][1])}`, `BEST ${fmt(lap.best)}`] : race.phase === 'gate' ? ['GATE DROP', `${LAPS} LAP MAIN`, `${racers.length} RIDERS`] : order.slice(0, 3).map((r, k) => `P${k + 1}  ${r === me ? 'YOU' : '#' + r.num + ' ' + r.name.toUpperCase()}`));
   }
   composer.render();
 });

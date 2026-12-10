@@ -8,7 +8,8 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { TRACKS, buildTrack } from './track.js';
 import { BIKE_SPECS, CLASSES } from './bike.js';
 import { Rider } from './rider.js';
-import { SETTINGS, LOADED_DIFF, DIFFICULTY, save, ttBestKey } from './settings.js';
+import { SETTINGS, LOADED_DIFF, DIFFICULTY, save } from './settings.js';
+import { medals, medalFor, bestKey } from './trial.js';
 import { ROUNDS, POINTS, loadChamp, newChamp, table, roundUrl } from './champ.js';
 
 // top-down drawing of a layout: the track line, jumps in orange, sand in yellow, the gate as a red dot
@@ -161,7 +162,7 @@ export function openMenu({ track, cls, tt, onStart, music, audio }) {
   const name = k => TRACKS[k].name;
   const MODE = {
     single: { t: 'Single race', fig: '1', unit: 'main event', p: 'Pick any track and bike, 3 laps against 5 riders' },
-    tt: { t: 'Time trial', fig: '0', unit: 'rivals', p: 'Ride alone on any track and bike, as many laps as you like, and beat your best lap' },
+    tt: { t: 'Time trial', fig: '1', unit: 'lap', p: 'Ride alone, one lap against the clock. Beat the bronze time, go faster for silver and gold' },
     champ: { t: 'Championship', fig: String(ROUNDS.length), unit: 'rounds', p: `${ROUNDS.map(name).join(', ')}. Points ${POINTS.join('-')} per round, one bike class for the series` },
   };
   if (live) {
@@ -222,8 +223,8 @@ export function openMenu({ track, cls, tt, onStart, music, audio }) {
     const goLabel = mode === 'continue' ? `Race round ${live.round + 1}` : last ? (mode === 'champ' ? 'Start round 1' : mode === 'tt' ? 'Start time trial' : 'Start race') : 'Next';
     $('#m-go').innerHTML = `${goLabel} <kbd>Enter</kbd>`;
     $('#m-keys').innerHTML = `<kbd>←</kbd><kbd>→</kbd> Change ${cur}`;
-    const best = +localStorage[ttBestKey(tSel, CLASSES[bSel])];
-    $('#m-note').textContent = mode === 'tt' ? (best ? `Your best on ${name(tSel)}: ${(best / 1000).toFixed(2)}s` : `No time set on ${name(tSel)} with this bike yet`) : mode === 'champ' ? 'The 5 AI riders race the same class all series' : 'The 5 AI riders race the same class';
+    const md = medals(tSel), best = +localStorage[bestKey(tSel, CLASSES[bSel])], s1 = x => (x / 1000).toFixed(2) + 's';
+    $('#m-note').textContent = mode === 'tt' ? `${name(tSel)}: ${md.map(([n, x]) => `${n} ${s1(x)}`).join(' · ')}. ${best ? `Your best ${s1(best)}${medalFor(best, md) ? ', ' + medalFor(best, md).toLowerCase() : ''}` : 'No time set yet'}` : mode === 'champ' ? 'The 5 AI riders race the same class all series' : 'The 5 AI riders race the same class';
     if (cur === 'bike') { room ||= showroom($('#m-room'), bSel); room.show(bSel); }
   }
   function go(s) { step = s; render(); }
