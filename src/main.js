@@ -383,7 +383,7 @@ function resetRace() {
   });
   hint = me.hint;
   gate.setUp(true); race.gateFall = 0;
-  Object.assign(race, { endE: null, timeUp: false, phase: 'gate', clock: 0, t: 0, dropAt: COUNT_FROM + 3, holeshot: null, shown: '' });
+  Object.assign(race, { endE: null, timeUp: false, ttTarget: 0, phase: 'gate', clock: 0, t: 0, dropAt: COUNT_FROM + 3, holeshot: null, shown: '' });
   race.slots = racers.map(r => { const p = r.bike.body.translation(); return [p.x, p.z]; });
   results.style.display = 'none'; podium.hide();
   mic.stop(); mic.say(LINES.gate(), true);
@@ -393,7 +393,7 @@ function dropGate(now) {
   race.phase = 'race'; race.start = now;
   if (!AUTO) trackEvent('start', ev());
   for (const r of racers) { r.racing = true; r.valid = true; r.lapStart = now; }
-  bike.event = { text: 'GO!', t: 1 };
+  bike.event = TT ? { text: `GO! · GOLD IS ${fmt(MEDALS[0][1])}`, t: 2 } : { text: 'GO!', t: 1 };
   if (audio.ctx) { audio.beep(1320, 0.4); audio.gateDrop(); }
   mic.say(LINES.drop(), true);
 }
@@ -527,7 +527,7 @@ function tick(inp) {
     race.phase = 'done'; race.doneAt = performance.now(); race.timeUp = true; race.endE = CUTOFF;
     bike.event = { text: "TIME'S UP", t: 3 };
   }
-  if (me.valid && me.lastLap && (!lap.best || me.lastLap < lap.best)) { lap.best = me.lastLap; localStorage[BEST] = lap.best; }
+  if (me.valid && me.lastLap && !race.timeUp && (!lap.best || me.lastLap < lap.best)) { lap.best = me.lastLap; localStorage[BEST] = lap.best; }
   return near;
 }
 // the holeshot is called in the first turn: the first banked sample after the gate
@@ -661,10 +661,20 @@ function makePodium() {
 function updateHud(now, dt) {
   const order = standings(racers), p = order.indexOf(me) + 1;
   const lapNo = Math.min(LAPS, me.laps + 1);
-  if (TT) {   // the clock counts down to bronze; underneath, the best medal still in reach
-    const e = ttElapsed(), left = Math.max(0, CUTOFF - e), next = MEDALS.find(([, x]) => e < x);
-    hud.innerHTML = race.phase === 'gate' ? `<div id="pos">GATE</div>Time trial · ${spec.name} · 1 lap<br>Beat ${fmt(CUTOFF)} · Gold ${fmt(MEDALS[0][1])}<br>Best ${fmt(lap.best)}<br><small>B: change bike</small>`
-      : `<div id="pos"${left < 10000 && race.phase === 'race' ? ' style="color:#ff5a3c"' : ''}>${(left / 1000).toFixed(2)}s</div>Time ${fmt(e)}<br>${race.phase === 'race' && next ? `${next[0]} at ${fmt(next[1])}` : ''}<br>Best ${fmt(lap.best)}`;
+  if (TT) {   // time trial: the run time counting up next to the three times to beat; bronze is the limit
+    const e = ttElapsed(), racing = race.phase === 'race', t = race.phase === 'done' && !race.timeUp ? me.lastLap : 0;
+    const target = racing ? MEDALS.findIndex(([, x]) => e < x) : -1;
+    const rows = MEDALS.map(([n, x], k) => {
+      const cls = t ? (t <= x ? 'won' : 'miss') : racing && e >= x || race.timeUp ? 'miss' : k === target ? 'target' : '';
+      const note = cls === 'target' ? `${((x - e) / 1000).toFixed(1)}s left` : cls === 'won' ? 'won' : k === 2 ? 'time limit' : '';
+      return `<div class="${cls}"><b>${n}</b><span>${fmt(x)}</span><i>${note}</i></div>`;
+    }).join('');
+    hud.innerHTML = race.phase === 'gate' ? `<div id="pos">GATE</div>Time trial · ${spec.name} · 1 lap<div class="tt"><small>Times to beat</small>${rows}</div>Your best ${fmt(lap.best)}<br><small>B: change bike</small>`
+      : `<div id="pos"${racing && CUTOFF - e < 10000 ? ' style="color:#ff5a3c"' : ''}>${(Math.max(0, Math.min(e, CUTOFF)) / 1000).toFixed(2)}s</div><div class="tt">${rows}</div>Your best ${fmt(lap.best)}`;
+    if (racing && target !== race.ttTarget) {   // a medal time just went by: say what is left to chase
+      if (race.ttTarget >= 0 && target > race.ttTarget) bike.event = { text: `${MEDALS[target - 1][0].toUpperCase()} GONE · ${MEDALS[target][0].toUpperCase()} AT ${fmt(MEDALS[target][1])}`, t: 2.5 };
+      race.ttTarget = target;
+    }
   }
   else hud.innerHTML = race.phase === 'gate' ? `<div id="pos">GATE</div>${CHAMP ? `Round ${CHAMP.round + 1} of ${ROUNDS.length} · ` : ''}${spec.name} · ${LAPS} lap${LAPS > 1 ? "s" : ""} · ${racers.length} riders${CHAMP ? '' : '<br><small>B: change bike</small>'}`
     : `<div id="pos">P${p}<span style="font-size:20px">/${racers.length}</span></div>Lap ${me.finished ? LAPS : lapNo}/${LAPS}<br>Time ${fmt(me.finished ? me.finishTime : race.clock * 1000 - race.start)}<br>Last ${fmt(me.lastLap)}<br>Best ${fmt(lap.best)}`;

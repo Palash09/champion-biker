@@ -24,6 +24,11 @@
   #board { position: fixed; top: 12px; right: 14px; color: #fff; text-shadow: 0 1px 3px #000; font-size: 14px; line-height: 1.45; pointer-events: none; min-width: 170px; }
   #board .me { color: #ffb366; font-weight: 700; }
   #pos { font-size: 40px; font-weight: 800; line-height: 1.1; }
+  #hud .tt { margin: 4px 0; font-variant-numeric: tabular-nums; }
+  #hud .tt div { display: grid; grid-template-columns: 4.2em 4.6em auto; gap: 8px; }
+  #hud .tt b { font-weight: 600; } #hud .tt i { font-style: normal; font-size: .8em; opacity: .8; align-self: center; }
+  #hud .tt .target { color: #ffb366; font-weight: 700; } #hud .tt .won { color: #ffb366; }
+  #hud .tt .miss { opacity: .6; } #hud .tt .miss span { text-decoration: line-through; }
   #results { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; }
   #results .card { background: rgba(8, 10, 14, .82); color: #fff; padding: 22px 30px; border-radius: 10px; min-width: 420px; font-size: 16px; }
   #results h2 { margin: 0 0 10px; color: #ff7a00; letter-spacing: .04em; }
