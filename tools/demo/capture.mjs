@@ -12,13 +12,13 @@ const require = createRequire(path.join(os.homedir(), '.claude/skills/diorama-de
 const { chromium } = require('playwright-core');
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]?.startsWith('--') || process.argv[i + 1] === undefined ? true : process.argv[i + 1]; };
-const BASE = arg('base', 'http://localhost:8765'), OUT = path.resolve(arg('out', 'video')), preview = !!arg('preview', false);
+const BASE = arg('base', 'http://localhost:8765'), OUT = path.resolve(arg('out', 'video')), preview = !!arg('preview', false), PLAN = arg('plan', 'launch');
 const FPS = 30, W = 1920, H = 1080, BAR = 60 / 132 * 4, MUSIC_FROM = 38;   // music starts 38 16ths in, so the full band lands on the first cut
 const CUT0 = (64 - MUSIC_FROM) * BAR / 16;                                    // = 2.95 s
 fs.mkdirSync(OUT, { recursive: true });
 
 // shot plan. dur in bars (after the poster). ready: pre-roll (not filmed) until the subject is in place.
-const REELS = [
+const LAUNCH = [
   { url: '/?track=sx1', poster: true, shots: [{ sec: CUT0 }] },
   { url: '/?track=sx1&go=1&demo=1', shots: [
     { bars: 2, shot: ['gate', { ahead: 24, lat: 3, h: 1 }], at: [[0.35, 'drop']] },
@@ -35,7 +35,34 @@ const REELS = [
   { url: '/?track=sx1', menu: true, shots: [{ bars: 1, at: [[0.55, 'key:ArrowLeft']] }] },
   { url: '/?track=sx3', poster: true, shots: [{ sec: 'rest' }] },
 ];
+// update video (Dec 2026): what changed, one caption per change. cap: [title, sub, 'right'?]
+const UPDATE = [
+  { url: '/?track=mx1&go=1&demo=1', pre: 'drop', shots: [
+    { sec: CUT0, shot: ['crane', { h: 10, dist: 24, spin: 0.08 }], ready: ['racing', { sec: 3 }], cap: ['Champion Biker update', 'A new look and smoother racing'] },
+    { bars: 2, shot: ['chase', { who: 0, back: 6, up: 1.3 }], cap: ['Real photographed sky', 'Day tracks lit by a real sky'] },
+  ] },
+  { url: '/?track=sx3&go=1&demo=1', pre: 'drop', shots: [
+    { bars: 2, shot: ['side', { who: 0, lat: 4.5, h: 0.8 }], ready: ['meBefore', { type: 'whoops', from: 6, to: 40 }], cap: ['Photo-scanned dirt', 'Real dirt, sand and grass textures'] },
+  ] },
+  { url: '/?track=sx1&go=1&demo=1', shots: [
+    { bars: 2, shot: ['orbit', { who: 'me', r: 2.5, h: 1.2, az0: -1.35, spin: -0.3 }], cap: ['Glossy bikes, cloth kit', 'Metal frames, matte tyres, shiny helmets'] },
+    { bars: 2, shot: ['chase', { who: 0, back: 4.5, up: 1.5 }], at: [[0, 'drop']], cap: ['Stadium light reflections', 'Night tracks reflect their own lights'] },
+  ] },
+  { url: '/?track=sx1&go=1&demo=1', pre: 'drop', showPause: true, shots: [
+    { bars: 1, shot: ['chase', { who: 0 }], ready: ['racing', { sec: 4 }] },
+    { bars: 2, at: [[0, 'key:Escape']], cap: ['New pause menu', 'Resume, restart, sound and every control', 'right'] },
+  ] },
+  { url: '/?track=mx1&go=1&demo=1', pre: 'drop', shots: [
+    { bars: 2, shot: ['chase', { who: 0, back: 4.5, up: 1.6 }], ready: ['meBefore', { type: 'tabletop', from: 25, to: 60 }], cap: ['Smoother on more laptops', 'Up to twice the frame rate'] },
+  ] },
+  { url: '/?track=sx3', poster: true, shots: [{ sec: 'rest', cap: ['Play free in your browser', 'championbiker.palasharma.com', 'right'] }] },
+];
+const REELS = PLAN === 'update' ? UPDATE : LAUNCH;
 const TOTAL = 30;
+// captions: game's menu type and inks, lower left (or right), faded in and out with each shot
+const CAP_CSS = `#dcap{position:fixed;left:64px;bottom:64px;z-index:99;font-family:Barlow,system-ui,sans-serif;color:#ececf0;opacity:0;pointer-events:none;
+  padding:20px 28px;border-radius:14px;background:rgba(14,14,16,.72)}#dcap.right{left:auto;right:64px}
+  #dcap b{display:block;font:600 52px/1.05 "Barlow Condensed",sans-serif}#dcap b::first-letter{color:#ff7a1a}#dcap span{display:block;margin-top:6px;font-size:24px;color:#a3a3ab}`;
 
 function findChrome() {
   const r = path.join(os.homedir(), 'Library/Caches/ms-playwright');
@@ -51,7 +78,7 @@ const VIRTUAL_TIME = `(() => {
 const HIDE_HUD = '#hud,#board,#minimap,#help,#speed,#event,#results,#pause{display:none!important}';
 
 const browser = await chromium.launch({ executablePath: findChrome(), headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-const file = path.join(OUT, `champion-biker${preview ? '-preview' : ''}-video.mp4`);
+const file = path.join(OUT, `champion-biker${PLAN === 'update' ? '-update' : ''}${preview ? '-preview' : ''}-video.mp4`);
 const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
   '-c:v', 'libx264', '-preset', preview ? 'veryfast' : 'slow', '-crf', preview ? '26' : '18', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-r', String(FPS), file], { stdio: ['pipe', 'inherit', 'inherit'] });
 const write = async buf => { if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r)); };
@@ -68,7 +95,7 @@ for (const reel of REELS) {
   for (let k = 0; !(await page.evaluate(() => !!window.game)); k++) { if (k > 1500) throw new Error('game did not load: ' + reel.url); await step(16); await page.waitForTimeout(40); }
   for (let i = 0; i < 4; i++) await step(16);   // shaders compile
   if (!reel.poster && !reel.menu) {
-    await page.addStyleTag({ content: HIDE_HUD });
+    await page.addStyleTag({ content: reel.showPause ? HIDE_HUD.replace(',#pause', '') : HIDE_HUD });
     await page.addScriptTag({ type: 'module', url: '/tools/demo/director.js' });
     await page.waitForFunction(() => window.D);
     if (reel.pre === 'drop') await page.evaluate(() => D.drop());
@@ -79,6 +106,8 @@ for (const reel of REELS) {
     await page.waitForTimeout(3000);                             // the four bike models load (network, real time)
     for (let i = 0; i < 20; i++) await step();
   }
+  if (PLAN === 'update') await page.evaluate(css => { const st = document.createElement('style'); st.textContent = css; document.head.append(st);
+    const d = document.createElement('div'); d.id = 'dcap'; d.innerHTML = '<b></b><span></span>'; document.body.append(d); }, CAP_CSS);
   for (const s of reel.shots) {
     const dur = s.sec === 'rest' ? TOTAL - tCut : s.sec ?? s.bars * BAR;
     if (s.ready) {
@@ -88,6 +117,8 @@ for (const reel of REELS) {
     }
     if (s.shot) await page.evaluate(([n, p]) => D.shot(n, p), s.shot);
     const end = tCut + dur, at = [...(s.at ?? [])];
+    if (PLAN === 'update') await page.evaluate(c => { const d = document.getElementById('dcap'); d.style.opacity = 0; d.className = c?.[2] ?? '';
+      if (c) { d.querySelector('b').textContent = c[0]; d.querySelector('span').textContent = c[1]; } }, s.cap ?? null);
     while (frame < Math.round(end * FPS)) {
       const t = frame / FPS - tCut;
       while (at.length && at[0][0] <= t) {
@@ -96,6 +127,7 @@ for (const reel of REELS) {
         else if (a.startsWith('key:')) await page.keyboard.press(a.slice(4));
       }
       await step(1000 * stride / FPS);
+      if (s.cap) await page.evaluate(o => document.getElementById('dcap').style.opacity = o, Math.max(0, Math.min(1, (t - 0.25) / 0.4, (dur - t - 0.1) / 0.4)));
       const buf = await page.screenshot({ type: 'jpeg', quality: 92 });
       for (let k = 0; k < stride && frame < Math.round(end * FPS); k++, frame++) await write(buf);
       if (frame % 60 < stride) process.stdout.write(`\r${(frame / FPS).toFixed(1)}s / ${TOTAL}s`);
@@ -122,6 +154,6 @@ const wav = await page.evaluate(async ({ from, total }) => {
   let bin = ''; const u = new Uint8Array(buf.buffer); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(bin);
 }, { from: MUSIC_FROM, total: TOTAL });
-fs.writeFileSync(path.join(OUT, 'music.wav'), Buffer.from(wav, 'base64'));
+fs.writeFileSync(path.join(OUT, PLAN === 'update' ? 'music-update.wav' : 'music.wav'), Buffer.from(wav, 'base64'));
 await browser.close();
-console.log(`\nvideo -> ${file}\nmusic -> ${path.join(OUT, 'music.wav')}`);
+console.log(`\nvideo -> ${file}\nmusic -> ${path.join(OUT, PLAN === 'update' ? 'music-update.wav' : 'music.wav')}`);

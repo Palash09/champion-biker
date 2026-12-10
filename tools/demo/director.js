@@ -49,6 +49,11 @@ const SHOTS = {
     const want = p.clone().addScaledVector(left, lat).addScaledVector(f, ld); want.y = Math.max(p.y, G.groundAt(want.x, want.z)) + h;
     cpos = ease(cpos, want, 6, dt); cam.position.copy(cpos); look = ease(look, p.clone().add(v3(0, 0.7, 0)), 10, dt); cam.lookAt(look);
   },
+  // slow orbit round one bike at a standstill (the gate): close enough to see the paint, metal and kit
+  orbit: ({ who = 'me', r = 3.2, h = 1.4, az0 = 1.0, spin = 0.3 }) => { let t = 0; return dt => {   // az0 from the bike's heading: +1.57 = its left side, -1.57 = its right
+    t += dt; const rr = who === 'me' ? G.racers.find(x => x.bike === G.bike) : G.racers[who], p = pos(rr), f = fwd(rr), a = Math.atan2(f.x, f.z) + az0 + t * spin;
+    cam.position.set(p.x + Math.sin(a) * r, p.y + h, p.z + Math.cos(a) * r); cam.lookAt(p.x, p.y + 0.75, p.z);
+  }; },
   // high and wide over the pack, drifting round it
   crane: ({ h = 16, dist = 26, az0 = 2.6, spin = 0.12 }) => { let t = 0; return dt => {
     t += dt; const c = v3(); G.racers.forEach(r => c.add(pos(r))); c.multiplyScalar(1 / G.racers.length);
