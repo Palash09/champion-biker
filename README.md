@@ -1,6 +1,6 @@
 # Champion Biker
 
-A Supercross and motocross racing game that runs in the browser. Race five AI riders on three stadium tracks and one outdoor course, on four bike classes, in single races or a four-round championship.
+A Supercross and motocross racing game that runs in the browser. Race five AI riders on three stadium tracks and one outdoor course, on four bike classes, in single races, a four-round championship or a solo time trial against your best lap.
 
 Play it at **https://championbiker.palasharma.com** (keyboard, gamepad or touch). Pushes to `main` deploy automatically.
 

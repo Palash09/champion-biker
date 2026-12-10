@@ -2,6 +2,7 @@
 const KEY = 'cbSettings';
 export const SETTINGS = { music: 0.7, sound: 0.8, diff: 'normal', ...JSON.parse(localStorage.getItem(KEY) || '{}') };
 export const LOADED_DIFF = SETTINGS.diff;
+export const ttBestKey = (track, cls) => `cbTT_${track}_${cls}`;   // time trial: best lap per track and bike
 export const save = () => localStorage.setItem(KEY, JSON.stringify(SETTINGS));
 // AI: share of the speed plan ridden on the straights, and of tyre grip used in corners (normal = the trained values)
 export const DIFFICULTY = {

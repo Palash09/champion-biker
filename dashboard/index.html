@@ -83,7 +83,7 @@ function sample(n) {   // made-up numbers for previewing the layout
     for (let k = 1; k <= 6; k++) c['finish:pos:' + k] = Math.round(c.finish * [.12, .14, .17, .19, .2, .18][k - 1]);
     [1, 2, 3].forEach(l => c['quit:lap:' + l] = Math.round(c.quit * [.55, .3, .15][l - 1]));
     Object.keys(BIKES).forEach((b, k) => c['start:bike:' + b] = Math.round(s * [.08, .12, .25, .55][k]));
-    c['start:mode:champ'] = Math.round(s * .3); c['start:mode:single'] = s - c['start:mode:champ']; c.champ_done = Math.round(r() * 3); c.restart = Math.round(s * .1);
+    c['start:mode:champ'] = Math.round(s * .3); c['start:mode:tt'] = Math.round(s * .15); c['start:mode:single'] = s - c['start:mode:champ'] - c['start:mode:tt']; c.champ_done = Math.round(r() * 3); c.restart = Math.round(s * .1);
     return { date: d, counts: c, visitors: Math.round(v * .9), players: p };
   });
   return { days, visitorsAll: Math.round(days.reduce((s, d) => s + d.visitors, 0) * .8), playersAll: Math.round(days.reduce((s, d) => s + d.players, 0) * .7), sample: true };
@@ -141,7 +141,7 @@ function render(data) {
   bars('#laps', [1, 2, 3].map(l => ['Lap ' + l, T('quit:lap:' + l)]));
   bars('#pos', [1, 2, 3, 4, 5, 6].map(p => ['P' + p, T('finish:pos:' + p)]));
   bars('#bikes', Object.entries(BIKES).map(([k, n]) => [n, T('start:bike:' + k)]));
-  bars('#modes', [['Single race', T('start:mode:single')], ['Championship', T('start:mode:champ')]]);
+  bars('#modes', [['Single race', T('start:mode:single')], ['Championship', T('start:mode:champ')], ['Time trial', T('start:mode:tt')]]);
   line('#c1', D, [['Visitors', d => d.visitors, 'var(--series-1)'], ['Players', d => d.players, 'var(--series-2)']]);
   line('#c2', D, [['Started', d => d.counts.start || 0, 'var(--series-1)'], ['Finished', d => d.counts.finish || 0, 'var(--series-3)'], ['Left', d => d.counts.quit || 0, 'var(--series-2)']]);
 }

@@ -124,7 +124,7 @@
   #menu h1 { margin: 0; font: 600 44px/1.05 "Barlow Condensed", sans-serif; }
   .m-tracks { flex-direction: column; justify-content: center; gap: 32px; max-width: 1280px; }
   .m-modes { flex-direction: column; justify-content: center; gap: 32px; max-width: 1280px; }
-  .m-modegrid { grid-template-columns: repeat(3, minmax(0, 360px)); }
+  .m-modegrid { grid-template-columns: repeat(var(--n, 3), minmax(0, 360px)); }
   .m-mode { padding: 20px 20px 24px; gap: 16px; min-height: 220px; }
   .m-fig { display: flex; align-items: baseline; gap: 8px; padding: 0 4px; }
   .m-fig b { font: 600 72px/1 "Barlow Condensed", sans-serif; font-variant-numeric: tabular-nums; } .m-fig span { color: var(--t3); }

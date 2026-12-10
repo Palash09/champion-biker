@@ -8,7 +8,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { TRACKS, buildTrack } from './track.js';
 import { BIKE_SPECS, CLASSES } from './bike.js';
 import { Rider } from './rider.js';
-import { SETTINGS, LOADED_DIFF, DIFFICULTY, save } from './settings.js';
+import { SETTINGS, LOADED_DIFF, DIFFICULTY, save, ttBestKey } from './settings.js';
 import { ROUNDS, POINTS, loadChamp, newChamp, table, roundUrl } from './champ.js';
 
 // top-down drawing of a layout: the track line, jumps in orange, sand in yellow, the gate as a red dot
@@ -91,15 +91,15 @@ function showroom(canvas, startIndex) {
   };
 }
 
-export function openMenu({ track, cls, onStart, music, audio }) {
+export function openMenu({ track, cls, tt, onStart, music, audio }) {
   const el = document.getElementById('menu');
   document.body.classList.add('menu');
   const trackKeys = Object.keys(TRACKS);
   // steps by name: mode → track → bike for a single race, mode → bike for a championship
-  let mode = 'single', step = 0, tSel = track, bSel = Math.max(0, CLASSES.indexOf(cls)), room = null;
+  let mode = tt ? 'tt' : 'single', step = 0, tSel = track, bSel = Math.max(0, CLASSES.indexOf(cls)), room = null;
   const steps = () => mode === 'champ' ? ['mode', 'bike'] : ['mode', 'track', 'bike'];
   const champ = loadChamp(), live = champ && !champ.done ? champ : null;
-  const modes = ['single', 'champ', ...(live ? ['continue'] : [])];
+  const modes = ['single', 'champ', 'tt', ...(live ? ['continue'] : [])];
 
   el.innerHTML = `
     <header class="m-top">
@@ -114,8 +114,8 @@ export function openMenu({ track, cls, onStart, music, audio }) {
     </header>
     <div class="m-live" id="m-live" aria-live="polite"></div>
     <section class="m-step m-modes" data-s="mode">
-      <div class="m-head"><h1>Choose a mode</h1><p>A single main event, or a four-round series for the title</p></div>
-      <div class="m-grid m-modegrid" id="m-modes" role="radiogroup" aria-label="Mode"></div>
+      <div class="m-head"><h1>Choose a mode</h1><p>A single main event, a four-round series for the title, or a solo run against the clock</p></div>
+      <div class="m-grid m-modegrid" id="m-modes" style="--n: ${modes.length}" role="radiogroup" aria-label="Mode"></div>
     </section>
     <section class="m-step m-tracks" data-s="track">
       <div class="m-head"><h1>Choose a track</h1><p>Three stadium layouts and one outdoor course</p></div>
@@ -161,6 +161,7 @@ export function openMenu({ track, cls, onStart, music, audio }) {
   const name = k => TRACKS[k].name;
   const MODE = {
     single: { t: 'Single race', fig: '1', unit: 'main event', p: 'Pick any track and bike, 3 laps against 5 riders' },
+    tt: { t: 'Time trial', fig: '0', unit: 'rivals', p: 'Ride alone on any track and bike, as many laps as you like, and beat your best lap' },
     champ: { t: 'Championship', fig: String(ROUNDS.length), unit: 'rounds', p: `${ROUNDS.map(name).join(', ')}. Points ${POINTS.join('-')} per round, one bike class for the series` },
   };
   if (live) {
@@ -218,10 +219,11 @@ export function openMenu({ track, cls, onStart, music, audio }) {
     const stat = (label, v) => `<dt>${label}</dt><dd><i style="width:${Math.round(Math.min(1, v) * 100)}%"></i></dd>`;
     $('#m-stats').innerHTML = stat('Power', s.power / ref.power) + stat('Pace', pw(s) / pw(ref)) + stat('Weight', s.mass / ref.mass);
     $('#m-back').style.visibility = step ? 'visible' : 'hidden';
-    const goLabel = mode === 'continue' ? `Race round ${live.round + 1}` : last ? (mode === 'champ' ? 'Start round 1' : 'Start race') : 'Next';
+    const goLabel = mode === 'continue' ? `Race round ${live.round + 1}` : last ? (mode === 'champ' ? 'Start round 1' : mode === 'tt' ? 'Start time trial' : 'Start race') : 'Next';
     $('#m-go').innerHTML = `${goLabel} <kbd>Enter</kbd>`;
     $('#m-keys').innerHTML = `<kbd>←</kbd><kbd>→</kbd> Change ${cur}`;
-    $('#m-note').textContent = mode === 'champ' ? 'The 5 AI riders race the same class all series' : 'The 5 AI riders race the same class';
+    const best = +localStorage[ttBestKey(tSel, CLASSES[bSel])];
+    $('#m-note').textContent = mode === 'tt' ? (best ? `Your best on ${name(tSel)}: ${(best / 1000).toFixed(2)}s` : `No time set on ${name(tSel)} with this bike yet`) : mode === 'champ' ? 'The 5 AI riders race the same class all series' : 'The 5 AI riders race the same class';
     if (cur === 'bike') { room ||= showroom($('#m-room'), bSel); room.show(bSel); }
   }
   function go(s) { step = s; render(); }
@@ -233,8 +235,8 @@ export function openMenu({ track, cls, onStart, music, audio }) {
   }
   function start() {
     const k = CLASSES[bSel];
-    if (tSel !== track || k !== cls || SETTINGS.diff !== LOADED_DIFF) {   // another track, bike or AI level: load it, and skip the menu on arrival
-      const u = new URL(location.href); u.search = ''; u.searchParams.set('track', tSel); u.searchParams.set('bike', k); u.searchParams.set('go', '1');
+    if (tSel !== track || k !== cls || (mode === 'tt') !== !!tt || SETTINGS.diff !== LOADED_DIFF) {   // another track, bike or AI level: load it, and skip the menu on arrival
+      const u = new URL(location.href); u.search = ''; u.searchParams.set('track', tSel); u.searchParams.set('bike', k); u.searchParams.set('go', '1'); if (mode === 'tt') u.searchParams.set('tt', '1');
       location.href = u; return;
     }
     removeEventListener('keydown', onKey, true);

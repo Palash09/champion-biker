@@ -3,7 +3,7 @@
 const { pipeline, day } = require('./_redis.js');
 
 const EVENTS = ['visit', 'start', 'finish', 'quit', 'restart', 'champ_done'];
-const TRACKS = ['sx1', 'sx2', 'sx3', 'mx1'], BIKES = ['mx85', 'mx125', 'mx250', 'mx450'], MODES = ['single', 'champ'];
+const TRACKS = ['sx1', 'sx2', 'sx3', 'mx1'], BIKES = ['mx85', 'mx125', 'mx250', 'mx450'], MODES = ['single', 'champ', 'tt'];
 const TTL = 400 * 86400;
 
 // pure part, tested below: event body → Redis commands (null = ignore)

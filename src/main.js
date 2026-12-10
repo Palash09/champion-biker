@@ -26,6 +26,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { track as trackEvent } from './analytics.js';
 import { makePauseMenu } from './pause.js';
+import { ttBestKey } from './settings.js';
 import { loadScans, trackGroundMaterial, scanMaterial, meanOf } from './ground.js';
 
 await RAPIER.init();
@@ -34,6 +35,7 @@ const Q = new URLSearchParams(location.search);
 const DEF = TRACKS[Q.get('track')] || (Q.get('venue') === 'mx' ? MX1 : SX1);
 const AUTO = Q.has('demo');   // demo/video capture: the player's bike rides itself
 const AUTO_RESET = 5;   // seconds the player can be stuck (down, or throttling without moving) before the bike is reset for them
+const TT = Q.has('tt');   // time trial: the player alone, endless laps, best lap per track and bike
 const CHAMP = (c => c && !c.done && Q.has('go') && ROUNDS[c.round] === DEF.key ? c : null)(Q.has('champ') && loadChamp());   // a championship round
 
 // ---------- renderer / scene ----------
@@ -122,7 +124,7 @@ const CLASS = BIKE_SPECS[new URLSearchParams(location.search).get('bike')] ? new
 const spec = { ...BIKE_SPECS[CLASS] };
 
 // ---------- racers: the player (#0) and 9 AI riders ----------
-const racers = ROSTER.map((r, i) => new Racer(i, new Bike(RAPIER, world, spec), track));
+const racers = (TT ? ROSTER.slice(0, 1) : ROSTER).map((r, i) => new Racer(i, new Bike(RAPIER, world, spec), track));
 const me = racers[0], bike = me.bike;
 let hint = 0;   // player's nearest track sample
 function respawn(i = track.safeBefore(track.nearest(...xz(), hint).i), r = me) {
@@ -365,8 +367,8 @@ function readInput() {
 }
 
 // ---------- personal best lap (kept across races) ----------
-const BEST = 'dirtBest_' + DEF.key;   // best lap per track (fresh key: the Classic and outdoor layouts changed)
-const lap = { best: +localStorage[BEST] || 0 };
+const BEST = TT ? ttBestKey(DEF.key, CLASS) : 'dirtBest_' + DEF.key;   // best lap per track (fresh key: the Classic and outdoor layouts changed)
+const lap = { best: +localStorage[BEST] || 0, n: 0, prev: 0 };
 
 // ---------- race: gate → race → results → podium ----------
 const gate = venue.gate;
@@ -378,7 +380,7 @@ function resetRace() {
     Object.assign(r, { sector: 0, laps: 0, valid: false, racing: false, finished: false, finishTime: 0, lastLap: 0, bestLap: 0, stuck: 0, off: null, sendBack: undefined });
     r.vis.rider.remount();
   });
-  hint = me.hint;
+  hint = me.hint; lap.prev = 0;
   gate.setUp(true); race.gateFall = 0;
   Object.assign(race, { phase: 'gate', clock: 0, t: 0, dropAt: COUNT_FROM + 3, holeshot: null, shown: '' });
   race.slots = racers.map(r => { const p = r.bike.body.translation(); return [p.x, p.z]; });
@@ -396,7 +398,7 @@ function dropGate(now) {
 }
 const HOLD = { thr: 0, brk: 1, steer: 0, lean: 0 };
 // analytics: what every race event carries
-const ev = (x = {}) => ({ track: DEF.key, bike: CLASS, mode: CHAMP ? 'champ' : 'single', round: CHAMP ? CHAMP.round + 1 : 0, ...x });
+const ev = (x = {}) => ({ track: DEF.key, bike: CLASS, mode: CHAMP ? 'champ' : TT ? 'tt' : 'single', round: CHAMP ? CHAMP.round + 1 : 0, ...x });
 addEventListener('pagehide', () => { if (race.phase === 'race' && !AUTO) trackEvent('quit', ev({ lap: me.laps + 1, pos: standings(racers).indexOf(me) + 1 })); });   // closed the tab, reloaded or went to the menu mid-race
 const COUNT_FROM = 2;   // "Riders ready" for 2 s, then 3-2-1 and the gate drops on GO
 
@@ -438,6 +440,7 @@ const pauseMenu = makePauseMenu({ audio, onResume: () => setPaused(false), onRes
 function pauseStatus() {
   const where = (CHAMP ? `Championship · Round ${CHAMP.round + 1} of ${ROUNDS.length} · ` : '') + DEF.name;
   if (race.phase !== 'race') return where + ' · at the gate';
+  if (TT) return `Time trial · ${DEF.name} · Lap ${me.laps + 1} · Best ${fmt(lap.best)}`;
   return `${where} · Lap ${Math.min(me.laps + 1, LAPS)} of ${LAPS} · P${standings(racers).indexOf(me) + 1}`;
 }
 function setPaused(on) {
@@ -503,7 +506,7 @@ function tick(inp) {
       r.finished = true; r.finishTime = now - race.start;
       if (r === me) finishRace();
     }
-    if (r.laps === 0 && !race.holeshot && r.hint > HOLESHOT_I && r.hint < HOLESHOT_I + 40) {
+    if (!TT && r.laps === 0 && !race.holeshot && r.hint > HOLESHOT_I && r.hint < HOLESHOT_I + 40) {
       race.holeshot = r; audio.ctx && audio.cheer(0.7); mic.say(LINES.holeshot(r), true); bike.event = { text: `HOLESHOT: ${r === me ? 'YOU!' : '#' + r.num + ' ' + r.name}`, t: 2 };
     }
     if (r.ai || r.finished) {   // AI (and the player after the flag) get back up by themselves
@@ -519,6 +522,14 @@ function tick(inp) {
     }
   }
   hint = me.hint;
+  if (TT && me.laps !== lap.n) {   // time trial: call each lap against the best so far
+    lap.n = me.laps;
+    if (me.laps && me.lastLap && me.lastLap !== lap.prev) {
+      lap.prev = me.lastLap; const d = me.lastLap - lap.best;
+      bike.event = { text: !lap.best || d < 0 ? `NEW BEST ${fmt(me.lastLap)}${lap.best ? ` · -${(-d / 1000).toFixed(2)}s` : ''}` : `LAP ${fmt(me.lastLap)} · +${(d / 1000).toFixed(2)}s`, t: 3 };
+      if (!lap.best || d < 0) audio.ctx && audio.cheer(0.6);
+    } else if (me.laps) bike.event = { text: 'LAP NOT TIMED: course cut', t: 2.5 };
+  }
   if (me.valid && me.lastLap && (!lap.best || me.lastLap < lap.best)) { lap.best = me.lastLap; localStorage[BEST] = lap.best; }
   return near;
 }
@@ -634,9 +645,11 @@ function makePodium() {
 function updateHud(now, dt) {
   const order = standings(racers), p = order.indexOf(me) + 1;
   const lapNo = Math.min(LAPS, me.laps + 1);
-  hud.innerHTML = race.phase === 'gate' ? `<div id="pos">GATE</div>${CHAMP ? `Round ${CHAMP.round + 1} of ${ROUNDS.length} · ` : ''}${spec.name} · ${LAPS} lap${LAPS > 1 ? "s" : ""} · ${racers.length} riders${CHAMP ? '' : '<br><small>B: change bike</small>'}`
+  if (TT) hud.innerHTML = race.phase === 'gate' ? `<div id="pos">GATE</div>Time trial · ${spec.name}<br>Best ${fmt(lap.best)}<br><small>B: change bike</small>`
+    : `<div id="pos">${fmt(race.clock * 1000 - me.lapStart)}</div>Lap ${me.laps + 1}<br>Last ${fmt(me.lastLap)}<br>Best ${fmt(lap.best)}`;
+  else hud.innerHTML = race.phase === 'gate' ? `<div id="pos">GATE</div>${CHAMP ? `Round ${CHAMP.round + 1} of ${ROUNDS.length} · ` : ''}${spec.name} · ${LAPS} lap${LAPS > 1 ? "s" : ""} · ${racers.length} riders${CHAMP ? '' : '<br><small>B: change bike</small>'}`
     : `<div id="pos">P${p}<span style="font-size:20px">/${racers.length}</span></div>Lap ${me.finished ? LAPS : lapNo}/${LAPS}<br>Time ${fmt(me.finished ? me.finishTime : race.clock * 1000 - race.start)}<br>Last ${fmt(me.lastLap)}<br>Best ${fmt(lap.best)}`;
-  board.innerHTML = order.map((r, k) => `<div class="${r === me ? 'me' : ''}">${k + 1}. ${label(r)}${r.finished ? ' 🏁' : ''}</div>`).join('');
+  board.innerHTML = TT ? '' : order.map((r, k) => `<div class="${r === me ? 'me' : ''}">${k + 1}. ${label(r)}${r.finished ? ' 🏁' : ''}</div>`).join('');
   speedo.draw(race.phase === 'podium' ? 0 : Math.abs(bike.speed || 0) * 3.6, dt);
   if (race.phase === 'podium' && bike.event) bike.event.t = 0;   // the bike rides itself now: no crash/landing callouts
   if (bike.event) { evt.textContent = bike.event.text; evt.style.opacity = 1; bike.event.t -= dt; if (bike.event.t <= 0) { bike.event = null; evt.style.opacity = 0; } }
@@ -684,7 +697,7 @@ renderer.setAnimationLoop(now => {
   minimap.draw(racers, me); document.body.classList.toggle('podium', race.phase === 'podium');
   if ((screenT -= dt) <= 0) {
     screenT = 0.5;
-    venue.updateScreens(race.phase === 'gate' ? ['GATE DROP', `${LAPS} LAP MAIN`, `${racers.length} RIDERS`] : order.slice(0, 3).map((r, k) => `P${k + 1}  ${r === me ? 'YOU' : '#' + r.num + ' ' + r.name.toUpperCase()}`));
+    venue.updateScreens(TT ? ['TIME TRIAL', `LAP ${me.laps + 1}`, `BEST ${fmt(lap.best)}`] : race.phase === 'gate' ? ['GATE DROP', `${LAPS} LAP MAIN`, `${racers.length} RIDERS`] : order.slice(0, 3).map((r, k) => `P${k + 1}  ${r === me ? 'YOU' : '#' + r.num + ' ' + r.name.toUpperCase()}`));
   }
   composer.render();
 });
@@ -747,7 +760,7 @@ let menuOpen = !Q.has('go');   // go=1: picked in the menu, which reloaded to lo
 const music = { m: null, get() { return this.m ||= audio.ctx && new MenuMusic(audio.ctx); } };
 const openMainMenu = () => {
   music.get()?.start(); audio.bus && audio.bus.crowd.gain.setTargetAtTime(0.25, audio.ctx.currentTime, 0.5);   // crowd sits under the music
-  openMenu({ track: DEF.key, cls: CLASS, music, audio, onStart: () => {
+  openMenu({ track: DEF.key, cls: CLASS, tt: TT, music, audio, onStart: () => {
     menuOpen = false; music.m?.stop(); audio.bus && audio.bus.crowd.gain.setTargetAtTime(0.6, audio.ctx.currentTime, 1);
     resetRace();
   } });

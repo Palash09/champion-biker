@@ -11,7 +11,7 @@ const trainedFor = track => { const t = BY_TRACK[track.def.key || 'sx1'] || {}; 
 
 // AI target speeds (km/h) per section type
 export const SPEEDS = { gap: 50, tabletop: 45, rhythm: 38, whoops: 50, sand: 40, stepup: 42, stepdown: 40 };
-export const LAPS = +new URLSearchParams(location.search).get('laps') || 3;
+export const LAPS = new URLSearchParams(location.search).has('tt') ? Infinity : +new URLSearchParams(location.search).get('laps') || 3;   // time trial: laps never end
 const SECTORS = 10;
 export { ROSTER } from './roster.js';
 import { ROSTER } from './roster.js';
